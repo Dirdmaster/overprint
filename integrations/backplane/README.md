@@ -15,9 +15,9 @@ Build this Overprint checkout's editor first, then follow Backplane's normal too
 
 ## Local verification
 
-- Editor package: build, typecheck and 28 browser tests passed.
-- Backplane: 15 storage/broker tests, pairing/auth checks, targeted web/server root checks and authenticated real-service tests passed.
-- Four actual Backplane browser workflows passed: artwork save/reopen, conflict recovery, independent PCBs and the live MCP Swiss flag/Undo workflow.
+- Editor package: build, typecheck, eight unit tests and the browser suite passed; eight focused placement regressions also passed after review fixes.
+- Backplane: 17 storage/broker tests, pairing/auth checks, targeted web/server root checks and authenticated real-service tests passed.
+- Five actual Backplane browser workflows passed: artwork save/reopen, conflict recovery, independent PCBs the live MCP Swiss flag/Undo workflow, and front/back grid and named-region placement.
 - 100/500 KB artwork saves and MCP command/reply round trips passed after fixing a recursive HTTP body slice.
 - A real configured agent loaded the skill and added an 8 mm Swiss flag to a private copy of the current NFC board through chat. A fresh reopen verified the saved flag and unchanged original/copied PCB hashes. Private files remain outside this patch.
 - The modified v0.12.3 macOS app was opened and its Overprint save was verified.
@@ -29,4 +29,10 @@ The local branch name is provisional pending an approved public issue. Nothing i
 
 ## Ask an agent to edit artwork
 
-Open a PCB in the thread's Overprint tab and wait for **AI connected**, then ask it to add a graphic. The bundled skill explains how to inspect the document, supply the current revision, add self-contained SVG and verify the result. The tools are `overprint_inspect`, `overprint_add_svg`, `overprint_transform` and `overprint_remove`. Edits use the open editor and its normal save/Undo path. One window owns a thread/PCB connection at a time; keep that editor open while the agent works.
+Open a PCB in the thread's Overprint tab and wait for **AI connected**, then ask it to add a graphic. The bundled skill explains how to inspect the document, supply the current revision, add self-contained SVG and verify the result. The tools are `overprint_inspect`, `overprint_add_svg`, `overprint_transform`, `overprint_remove` and `overprint_place`. Edits use the open editor and its normal save/Undo path. One window owns a thread/PCB connection at a time; keep that editor open while the agent works.
+
+## Place artwork by reference
+
+The Backplane editor starts with the labelled grid visible. Ask “Centre the flag in C4 on the back”, “Place it inside B3:D5”, or use **Regions & scale** to drag and name a region, then ask “Place the logo inside Logo area”. Cell labels follow the viewed side; the agent receives those same cells, millimetre rectangles, named regions and bounded outline/hole geometry. Guide settings travel with the portable document and never become manufacturing artwork.
+
+A single cell chooses a centre. A range or named region additionally requires the rotated graphic to fit. This rectangular check does not prove clearance from holes, pads or irregular outlines. Grid changes invalidate earlier revision tokens. A real chat moved the NFC-copy flag to C4, and a fresh reopen verified its saved 8 mm size and unchanged original/copied PCB hashes.

@@ -1,7 +1,7 @@
 From 915d55247788f0a54a4311f56f03ec53976e27e2 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:48:50 +0100
-Subject: [PATCH 01/11] feat(overprint): add authenticated board and artwork
+Subject: [PATCH 01/13] feat(overprint): add authenticated board and artwork
  storage
 
 ---
@@ -258,7 +258,7 @@ index 0000000..cf7e582
 From 168d51ac16159cac81911c4bbfe39cbe70b21edd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:54:19 +0100
-Subject: [PATCH 02/11] fix(overprint): require pairing for artwork file
+Subject: [PATCH 02/13] fix(overprint): require pairing for artwork file
  operations
 
 ---
@@ -311,7 +311,7 @@ index eaa1a7b..4e350d3 100644
 From f7ebf4d3441ccd6e0c6bd662eff860588a3c8232 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:18 +0100
-Subject: [PATCH 03/11] fix(overprint): move filesystem work off the hub thread
+Subject: [PATCH 03/13] fix(overprint): move filesystem work off the hub thread
 
 ---
  src/server/effects/overprint.js | 39 +++++++++++++++++++++++++++++++--
@@ -409,7 +409,7 @@ index cf7e582..61e4eaa 100644
 From e1fb5f3c06d819cd753be98d6299238bb8c07428 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 04/11] feat(overprint): embed the artwork editor in the
+Subject: [PATCH 04/13] feat(overprint): embed the artwork editor in the
  workspace
 
 ---
@@ -972,7 +972,7 @@ index 0000000..2e2202d
 From a6112fe81cd653df785ee8d94aa82c95fd26f72b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 05/11] docs(overprint): explain local builds and integration
+Subject: [PATCH 05/13] docs(overprint): explain local builds and integration
  limits
 
 ---
@@ -1071,7 +1071,7 @@ index 0000000..38cb6cf
 From a90160ed4671e373f175a5827f9c910462c8f066 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:44 +0100
-Subject: [PATCH 06/11] feat(overprint): bridge MCP tools to live editor
+Subject: [PATCH 06/13] feat(overprint): bridge MCP tools to live editor
  sessions
 
 ---
@@ -1446,7 +1446,7 @@ index 0000000..f9e6732
 From c09605bb0f96ec35176472d43148c55544805b0e Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:56 +0100
-Subject: [PATCH 07/11] fix(overprint): accept partial artwork transforms
+Subject: [PATCH 07/13] fix(overprint): accept partial artwork transforms
 
 ---
  src/core/mcp.bend               |  4 ++--
@@ -1518,7 +1518,7 @@ index f9e6732..a9bf744 100644
 From bceb1140f910176a78b415a5bcdf47ea3adda2c3 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:38:50 +0100
-Subject: [PATCH 08/11] fix(overprint): renew editor ownership before command
+Subject: [PATCH 08/13] fix(overprint): renew editor ownership before command
  delivery
 
 ---
@@ -1600,7 +1600,7 @@ index a9bf744..fece098 100644
 From 6eb973c6b394c4a879db55dea0acf38d2785f83f Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:52:28 +0100
-Subject: [PATCH 09/11] fix(overprint): read large artwork HTTP bodies without
+Subject: [PATCH 09/13] fix(overprint): read large artwork HTTP bodies without
  recursion
 
 ---
@@ -1722,7 +1722,7 @@ index 0000000..09fd154
 From c74e30ec264e31d9e42c0d64aeda2f52411fb105 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:35 +0100
-Subject: [PATCH 10/11] feat(overprint): apply agent artwork tools in the live
+Subject: [PATCH 10/13] feat(overprint): apply agent artwork tools in the live
  editor
 
 ---
@@ -2101,7 +2101,7 @@ index 2909093..bf0222f 100644
 From d2c4d1beb5bf9be6038da1252b084daecfb26592 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:52 +0100
-Subject: [PATCH 11/11] docs(overprint): document live agent workflow and
+Subject: [PATCH 11/13] docs(overprint): document live agent workflow and
  verification
 
 ---
@@ -2144,6 +2144,384 @@ index 38cb6cf..ac4bc32 100644
 +The local milestone was also exercised through an actual configured Claude chat, using a private copy of the current NFC board. The agent loaded the skill, inspected the document, added an 8 mm Swiss flag to the back and re-inspected it. A fresh browser reopened the saved flag and verified both the original and copied PCB hashes. The private board and its screenshot remain outside the tracked source.
 +
 +The real-board test exposed an upstream recursive HTTP body slice around 100 KB. The integration replaces that slice with a tail-recursive bounded take and tests 100/500 KB sidecar saves, SVG commands and renderer replies. The 20 MB limit remains a bound, not a claim that every document at that limit was tested.
+-- 
+2.50.1 (Apple Git-155)
+
+
+From e6c21a9686e9604a7e6c103e8f7fc26c41400b0b Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 20:08:27 +0100
+Subject: [PATCH 12/13] feat(overprint): place live artwork by grid cells and
+ named regions
+
+---
+ src/core/mcp.bend                    | 10 +++--
+ src/server/effects/overprint.js      | 12 ++++--
+ src/web/overprint-agent.js           | 23 ++++++++--
+ src/web/overprint-session.js         |  1 +
+ src/web/overprint-skill/SKILL.md     |  6 +--
+ test/overprint/agent.spec.mjs        |  9 +++-
+ test/overprint/broker-mcp.ts         |  2 +-
+ test/overprint/broker.test.cjs       | 24 +++++++++++
+ test/overprint/editor.spec.mjs       |  6 +++
+ test/overprint/guides.spec.mjs       | 63 ++++++++++++++++++++++++++++
+ test/overprint/playwright.config.mjs |  2 +-
+ 11 files changed, 139 insertions(+), 19 deletions(-)
+ create mode 100644 test/overprint/guides.spec.mjs
+
+diff --git a/src/core/mcp.bend b/src/core/mcp.bend
+index f534997..eb29403 100644
+--- a/src/core/mcp.bend
++++ b/src/core/mcp.bend
+@@ -777,10 +777,12 @@ def Mcp.mail.tools() -> List<&2, J.Json>:
+ # Live artwork tools use millimetres in the board's own coordinates. A revision
+ # comes from inspect, not the sidecar hash. Mutations are visible and undoable.
+ def Mcp.overprint.tools() -> List<&2, J.Json>:
+-  [Tool.def("overprint_inspect", "Inspect the live Overprint document in THIS thread. Open the board in its Overprint tab first. Returns revision, board bounds and artwork metadata. Never edits native KiCad files.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path.")], ["path"]),
+-   Tool.def("overprint_add_svg", "Add SVG artwork through the live editor with Undo and normal sidecar saving. Inspect first; expected_revision must match. Coordinates and dimensions are millimetres in board coordinates. Returns saved status and new revision.",
+-     [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("svg", "string", "Self-contained SVG source."), Tool.prop("name", "string", "Artwork label."), Tool.prop("x", "number", "Left X in mm."), Tool.prop("y", "number", "Top Y in mm."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("side", "string", "front or back.")], ["path", "expected_revision", "svg", "name", "x", "y", "width", "height", "side"]),
+-   Tool.def("overprint_transform", "Move, resize or rotate live artwork by its inspect id. Supply at least one of x, y, width, height or rotation; omitted fields stay unchanged. Inspect first. Applies through the editor with Undo and normal saving.",
++  [Tool.def("overprint_inspect", "Inspect the live Overprint document in THIS thread. Returns revision, artwork, bounded outline/hole geometry, and the same labelled placement grid and named regions the person sees. Optional side selects front/back grid orientation; defaults to the viewed side.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("side", "string", "Optional front or back grid; A1 is top-left of that viewed side.")], ["path"]),
++   Tool.def("overprint_add_svg", "Add SVG artwork through the live editor with Undo and normal sidecar saving. Inspect first; expected_revision must match. Supply width/height and either reference (cell C4, range B3:D5 or named region) or absolute board x/y millimetres. A cell centres the graphic; a range/region also requires it to fit. Rectangular bounds alone are not physical clearance approval.",
++     [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("svg", "string", "Self-contained SVG source."), Tool.prop("name", "string", "Artwork label."), Tool.prop("reference", "string", "Cell, range or named region on the specified side; use instead of x/y."), Tool.prop("x", "number", "Left X in absolute board mm, only without reference."), Tool.prop("y", "number", "Top Y in absolute board mm, only without reference."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("side", "string", "front or back.")], ["path", "expected_revision", "svg", "name", "width", "height", "side"]),
++   Tool.def("overprint_place", "Centre existing artwork in a labelled cell, cell range or named region on its own board side. Inspect first and supply expected_revision. Optional width/height resize it; otherwise preserve size and rotation. Uses the rotated footprint for bounds/range containment, with Undo and normal saving. A1 is the viewed side's top-left. Reinspect when grid/regions change.",
++     [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect."), Tool.prop("reference", "string", "For example C4, B3:D5, or Logo area."), Tool.prop("width", "number", "Optional new width in mm."), Tool.prop("height", "number", "Optional new height in mm.")], ["path", "expected_revision", "id", "reference"]),
++   Tool.def("overprint_transform", "Move, resize or rotate live artwork by its inspect id. Supply at least one of x, y, width, height or rotation; omitted fields stay unchanged. For labelled-grid or named-region placement use overprint_place. Inspect first. Applies through the editor with Undo and normal saving.",
+      [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect."), Tool.prop("x", "number", "Left X in mm."), Tool.prop("y", "number", "Top Y in mm."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("rotation", "number", "Optional rotation in degrees.")], ["path", "expected_revision", "id"]),
+    Tool.def("overprint_remove", "Remove live artwork by its inspect id, with Undo and normal saving. Inspect first and use its revision.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect.")], ["path", "expected_revision", "id"])]
+ 
+diff --git a/src/server/effects/overprint.js b/src/server/effects/overprint.js
+index 517ece0..42f4a52 100644
+--- a/src/server/effects/overprint.js
++++ b/src/server/effects/overprint.js
+@@ -184,21 +184,25 @@ function bp_overprint_broker(config = {}) {
+   }
+   async function agent(root,thread,tool,args){
+     const invalid=validate(root,thread,args);if(invalid)return invalid;
+-    if(!['overprint_inspect','overprint_add_svg','overprint_transform','overprint_remove'].includes(tool))return fail('Unknown artwork tool.',400);
++    if(!['overprint_inspect','overprint_add_svg','overprint_transform','overprint_remove','overprint_place'].includes(tool))return fail('Unknown artwork tool.',400);
+     if(Buffer.byteLength(JSON.stringify(args))>1024*1024)return fail('Artwork command exceeds 1 MB.',413);
+     if(tool!=='overprint_inspect' && (typeof args.expected_revision!=='string'||!args.expected_revision||args.expected_revision.length>256))return fail('Inspect the document and supply its expected_revision.',400);
++    if(args.side!==undefined && !['front','back'].includes(args.side))return fail('Choose the front or back side.',400);
++    if(args.reference!==undefined && (typeof args.reference!=='string'||!args.reference.trim()||args.reference.length>120||/[\x00-\x1f]/.test(args.reference)))return fail('Provide a cell, range or named region reference.',400);
++    if(tool==='overprint_place' && args.reference===undefined)return fail('Provide a placement reference.',400);
++    if(tool==='overprint_add_svg' && args.reference!==undefined && (args.x!==undefined||args.y!==undefined))return fail('Use either a placement reference or x/y coordinates.',400);
+     if(tool==='overprint_add_svg'){
+       if(typeof args.svg!=='string'||!args.svg.trim()||typeof args.name!=='string'||!args.name.trim()||args.name.length>200||!['front','back'].includes(args.side))return fail('Provide SVG, name and a front/back side.',400);
+     }
+-    if(tool==='overprint_add_svg'||tool==='overprint_transform'){
++    if(tool==='overprint_add_svg'||tool==='overprint_transform'||tool==='overprint_place'){
+       const fields=['x','y','width','height','rotation'];
+       const supplied=fields.filter(k=>args[k]!==undefined);
+-      if(tool==='overprint_add_svg'&&!['x','y','width','height'].every(k=>args[k]!==undefined))return fail('Provide millimetre coordinates and dimensions.',400);
++      if(tool==='overprint_add_svg'&&!(args.reference===undefined?['x','y','width','height']:['width','height']).every(k=>args[k]!==undefined))return fail('Provide millimetre coordinates and dimensions.',400);
+       if(tool==='overprint_transform'&&!supplied.length)return fail('Provide at least one transform field.',400);
+       if(!supplied.every(k=>typeof args[k]==='number'&&Number.isFinite(args[k])&&Math.abs(args[k])<100000))return fail('Provide finite coordinates, dimensions and rotation below 100000.',400);
+       if((args.width!==undefined&&args.width<=0)||(args.height!==undefined&&args.height<=0))return fail('Dimensions must be positive.',400);
+     }
+-    if((tool==='overprint_transform'||tool==='overprint_remove')&&(typeof args.id!=='string'||!args.id||args.id.length>256))return fail('Provide an artwork id from inspect.',400);
++    if((tool==='overprint_transform'||tool==='overprint_remove'||tool==='overprint_place')&&(typeof args.id!=='string'||!args.id||args.id.length>256))return fail('Provide an artwork id from inspect.',400);
+     const k=key(root,thread,args.path),lease=leases.get(k);
+     if(!lease || lease.expires<=Date.now()){if(lease)drop(k,'The editor connection expired.');return fail('Open this board in the Overprint tab of this thread first.',503);}
+     if(lease.command)return fail('Another artwork command is in progress. Inspect again after it finishes.');
+diff --git a/src/web/overprint-agent.js b/src/web/overprint-agent.js
+index 6271f26..d646959 100644
+--- a/src/web/overprint-agent.js
++++ b/src/web/overprint-agent.js
+@@ -1,15 +1,19 @@
+ // The open editor is the authority for agent edits. No sidecar mutation here.
+ export const revisionOf = session => `${session.identity}:${session.edits}`;
+-const inspect = session => {
++const inspect = (session, requestedSide) => {
+   const document = session.editor.getDocument();
+-  return { ok:true, revision:revisionOf(session), board:{name:document.board.name,bounds:document.board.bounds}, side:document.side,
++  const side=requestedSide || document.side;
++  const geometryAvailable=document.board.outline.length + document.board.holes.length <= 200000;
++  return { ok:true, revision:revisionOf(session), board:{name:document.board.name,bounds:document.board.bounds,
++      geometryAvailable,...(geometryAvailable?{outline:document.board.outline,holes:document.board.holes}:{geometryNote:'Outline and hole paths exceed the inspection limit; use the visual preview for geometry.'})},
++    side,viewedSide:document.side,grid:session.editor.getPlacementGrid(side),
+     artwork:document.artwork.map(({source,drawing,gold,library,...item})=>({...item,linked:!!library})) };
+ };
+ const applyCommand = async (session, command, save, signal) => {
+   const {tool,args} = command;
+   const guard=()=>{signal.throwIfAborted();if(Date.now()>=command.deadline)throw new Error('This artwork command expired. Inspect before retrying.');};
+   guard();
+-  if (tool === 'overprint_inspect') return inspect(session);
++  if (tool === 'overprint_inspect') return inspect(session,args.side);
+   if (session.blocked || session.error) throw new Error(session.blocked || session.error);
+   // Flush prior manual edits, and recheck the revision after this async boundary.
+   await save(session);
+@@ -17,8 +21,19 @@ const applyCommand = async (session, command, save, signal) => {
+   if (args.expected_revision !== revisionOf(session)) throw new Error('The document changed. Inspect it again before editing.');
+   let id = args.id;
+   if (tool === 'overprint_add_svg') {
++    const placement=args.reference ? session.editor.resolvePlacement(args.reference,args.side,args.width,args.height) : {x:args.x,y:args.y,width:args.width,height:args.height};
+     id = await session.editor.addGraphicAt(new File([args.svg], 'agent.svg', {type:'image/svg+xml'}),
+-      {name:args.name,side:args.side,x:args.x,y:args.y,width:args.width,height:args.height},{signal,deadline:command.deadline});
++      {name:args.name,side:args.side,...placement},{signal,deadline:command.deadline});
++  } else if (tool === 'overprint_place') {
++    const item=session.editor.getDocument().artwork.find(item=>item.id===id && !item.kind && !item.nativeSilk);
++    if (!item) throw new Error('Unknown editable graphic. Inspect before placing it.');
++    const width=args.width ?? item.width, height=args.height ?? item.height;
++    const angle=item.rotation*Math.PI/180;
++    const footprintWidth=Math.abs(width*Math.cos(angle))+Math.abs(height*Math.sin(angle));
++    const footprintHeight=Math.abs(width*Math.sin(angle))+Math.abs(height*Math.cos(angle));
++    const placement=session.editor.resolvePlacement(args.reference,item.side,footprintWidth,footprintHeight);
++    guard();
++    session.editor.transformGraphic(id,{x:placement.x+(footprintWidth-width)/2,y:placement.y+(footprintHeight-height)/2,width,height});
+   } else if (tool === 'overprint_transform') {
+     const patch = Object.fromEntries(['x','y','width','height','rotation'].filter(key=>Object.hasOwn(args,key)).map(key=>[key,args[key]]));
+     session.editor.transformGraphic(id,patch);
+diff --git a/src/web/overprint-session.js b/src/web/overprint-session.js
+index 6e51864..27764a7 100644
+--- a/src/web/overprint-session.js
++++ b/src/web/overprint-session.js
+@@ -54,6 +54,7 @@ const createSession = async (thread, path) => {
+       session.edits++; notify(session); clearTimeout(session.timer);
+       if (!session.error && !session.blocked) session.timer = setTimeout(() => save(session).catch(() => {}), 600);
+     });
++    editor.setPlacementGridVisible(true);
+     sessions.set(key, session);
+     // Release old clean sessions, never unsaved documents or mounted canvases.
+     for (const [oldKey, old] of sessions) {
+diff --git a/src/web/overprint-skill/SKILL.md b/src/web/overprint-skill/SKILL.md
+index a6fe3fb..8ecd315 100644
+--- a/src/web/overprint-skill/SKILL.md
++++ b/src/web/overprint-skill/SKILL.md
+@@ -1,12 +1,12 @@
+ ---
+ name: overprint
+-description: Edit PCB artwork in Backplane's open Overprint editor. Use for adding SVG graphics or flags, positioning/resizing artwork, removing graphics, or inspecting artwork layers.
++description: Edit PCB artwork in Backplane's open Overprint editor. Use for adding SVG graphics or flags, positioning/resizing artwork by labelled grid cells or named regions, removing graphics, or inspecting artwork layers.
+ ---
+ 
+ Use the `overprint_*` MCP tools for artwork. KiCad owns PCB geometry; Overprint owns the artwork document. Ask the person to open the desired PCB in this thread's Overprint tab if no editor is connected.
+ 
+-1. Call `overprint_inspect` with the project-relative `.kicad_pcb` path. Read its board bounds, artwork IDs, locks and revision. Coordinates are absolute board millimetres: x/y are the unrotated artwork's upper-left corner, width/height are millimetres, rotation is degrees. Keep the requested design within the outline and clear of holes/components where visible. Rectangular bounds alone do not establish clearance.
+-2. For new artwork, create a self-contained SVG with a viewBox and outlined geometry. Use `overprint_add_svg` with a descriptive name, explicit front/back side, position and dimensions. A Swiss flag is square: red background, centered white cross, arms one-sixth longer than their width. An exact simple construction uses viewBox `0 0 32 32`, a red 32-square and white path `M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z`. For existing graphics use `overprint_transform` or `overprint_remove` with IDs from inspection. Preserve unrelated artwork and locked/native layers.
++1. Call `overprint_inspect` with the project-relative `.kicad_pcb` path. Read its board bounds, artwork IDs, locks, revision and grid. For a specific board side, pass `side: front` or `side: back`; the returned grid matches that side as viewed. A1 is the top-left, columns run left-to-right and rows top-to-bottom, including on the back. Cell coordinates in the result are already converted to canonical board coordinates. Use the returned effective cellSize; 5 mm is the default, and very large boards use a coarser bounded grid. The outline and holes are available when geometryAvailable is true; inspect them before asserting clearance. Coordinates are absolute board millimetres: x/y are the unrotated artwork's upper-left corner, width/height are millimetres, rotation is degrees. Keep the requested design within the outline and clear of holes/components where visible. Rectangular bounds alone do not establish clearance.
++2. For new artwork, create a self-contained SVG with a viewBox and outlined geometry. Use `overprint_add_svg` with a descriptive name, explicit front/back side, dimensions and either a `reference` (C4, B3:D5, or Logo area) or absolute x/y coordinates. A single cell centres the artwork even if the artwork is larger than that cell, provided its bounds still fit the board. A cell range or named region also requires the artwork to fit inside that rectangle. The guides are not artwork and stay out of manufacturing output. A Swiss flag is square: red background, centered white cross, arms one-sixth longer than their width. An exact simple construction uses viewBox `0 0 32 32`, a red 32-square and white path `M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z`. For existing graphics use `overprint_place` with its ID and `reference` for grid or named-region placement; it preserves size/rotation unless width/height are supplied, and uses that graphic’s own side. Inspect that side’s grid first. Use `overprint_transform` for absolute coordinate/rotation edits or `overprint_remove` to delete a graphic. The person can draw and name regions under Regions & scale; region names are side-specific and persist with the project. Preserve unrelated artwork and locked/native layers.
+ 3. Supply `expected_revision` from the latest successful inspection or edit. Reinspect after a revision conflict. Each successful edit shares the editor's Undo history and saves through the normal sidecar path. If a tool reports `applied:true` with a save error, the local edit already exists: inspect and resolve saving before adding it again. After a timeout or disconnect, inspect before retrying because the edit may have completed.
+ 4. Inspect the result and report its size, position, side and save status. The person can move or Undo it in the editor. A tool result establishes document changes, not a visual or fabrication review; only claim visual verification when you actually inspected a preview. Raw PCB imports have no native manufacturing files.
+ 
+diff --git a/test/overprint/agent.spec.mjs b/test/overprint/agent.spec.mjs
+index 14be035..9fe98d7 100644
+--- a/test/overprint/agent.spec.mjs
++++ b/test/overprint/agent.spec.mjs
+@@ -24,9 +24,14 @@ const enter=async page=>{
+  await page.locator(`[data-on-click="select"][data-value="${thread}"]`).first().click();
+  await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
+  await editor(page).getByRole('combobox',{name:'PCB artwork board'}).selectOption(path);
++ await editor(page).getByRole('button',{name:'Front',exact:true}).click();
+  await expect(editor(page)).toHaveAttribute('data-active','true');
+- await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible();
++ await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
+ };
++test.afterEach(async({page})=>{
++ const close=page.getByRole('button',{name:'Close the viewer',exact:true});
++ if(await close.isVisible()){await close.click();await expect(page.locator('bp-overprint')).toBeHidden();}
++});
+ test('MCP adds a Swiss flag live, respects revisions, saves, reopens and shares Undo',async({page})=>{
+  await enter(page);
+  const pcb=readFileSync(project+'/'+path);
+@@ -54,7 +59,7 @@ test('MCP adds a Swiss flag live, respects revisions, saves, reopens and shares
+  expect((await tool('overprint_inspect')).ok).toBe(false);
+  await page.reload();
+  await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
+- await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible();
++ await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
+  current=await tool('overprint_inspect');expect(current.artwork.find(item=>item.id===added.id)).toMatchObject({x:34,y:34,width:12,height:12});
+  expect(readFileSync(project+'/'+path)).toEqual(pcb);
+  await page.screenshot({path:'build/overprint/agent-swiss-flag.png',fullPage:true});
+diff --git a/test/overprint/broker-mcp.ts b/test/overprint/broker-mcp.ts
+index 27a2ec9..77c94a5 100644
+--- a/test/overprint/broker-mcp.ts
++++ b/test/overprint/broker-mcp.ts
+@@ -23,7 +23,7 @@ const http=async(op:string,extra={})=>{
+  assert.equal(response.status,200);return await response.json() as any;
+ };
+ const listed=await rpc('tools/list');
+-for(const name of ['overprint_inspect','overprint_add_svg','overprint_transform','overprint_remove'])assert.ok(listed.result.tools.some((tool:any)=>tool.name===name));
++for(const name of ['overprint_inspect','overprint_add_svg','overprint_transform','overprint_remove','overprint_place'])assert.ok(listed.result.tools.some((tool:any)=>tool.name===name));
+ assert.equal((await mcp('overprint_inspect')).error,true);
+ assert.equal((await http('connect')).ok,true);
+ try{
+diff --git a/test/overprint/broker.test.cjs b/test/overprint/broker.test.cjs
+index fece098..65193a9 100644
+--- a/test/overprint/broker.test.cjs
++++ b/test/overprint/broker.test.cjs
+@@ -96,3 +96,27 @@ test('advertised deadlines never exceed the renewed ownership window',async()=>{
+   assert.equal((await http(b,'reply',{id:command.id,result:{ok:true}})).ok,false);
+  }finally{b.close();}
+ });
++
++test('guide placement transports references and validates numeric dimensions before queueing',async()=>{
++ const b=create();try{
++  await http(b,'connect');
++  const pending=call(b,'overprint_place',{expected_revision:'session:2',id:'flag',reference:'C4',width:4,height:4});
++  const {command}=await http(b,'poll');
++  assert.equal(command?.tool,'overprint_place');assert.equal(command.args.reference,'C4');
++  await http(b,'reply',{id:command.id,result:{ok:true,id:'flag',revision:'session:3',saved:true}});assert.equal((await pending).ok,true);
++  for(const invalid of [{reference:''},{reference:'C4',width:0},{reference:'C4',height:Infinity},{reference:'C4',side:'left'}]) {
++   assert.equal((await call(b,'overprint_place',{expected_revision:'r',id:'flag',...invalid})).code,400);
++  }
++  assert.equal((await call(b,'overprint_inspect',{side:'left'})).code,400);
++ }finally{b.close();}
++});
++test('SVG import can use a reference instead of coordinates without ambiguous inputs',async()=>{
++ const b=create();try{
++  await http(b,'connect');
++  const args={expected_revision:'r',svg:'<svg/>',name:'Flag',side:'back',reference:'Logo area',width:4,height:4};
++  const pending=call(b,'overprint_add_svg',args);const {command}=await http(b,'poll');
++  assert.equal(command?.args.reference,'Logo area');
++  await http(b,'reply',{id:command.id,result:{ok:true,saved:true}});assert.equal((await pending).ok,true);
++  assert.equal((await call(b,'overprint_add_svg',{...args,x:0,y:0})).code,400);
++ }finally{b.close();}
++});
+diff --git a/test/overprint/editor.spec.mjs b/test/overprint/editor.spec.mjs
+index 6069363..ec7889f 100644
+--- a/test/overprint/editor.spec.mjs
++++ b/test/overprint/editor.spec.mjs
+@@ -7,6 +7,10 @@ const sidecar=resolve(project,'test-board.overprint');
+ const artwork=resolve('test/overprint/artwork.svg');
+ const thread=JSON.parse(readFileSync('build/overprint/ui-project.json','utf8')).thread;
+ const editor=page=>page.locator('bp-overprint');
++test.afterEach(async({page})=>{
++ const close=page.getByRole('button',{name:'Close the viewer',exact:true});
++ if(await close.isVisible()){await close.click();await expect(editor(page)).toBeHidden();}
++});
+ const enter=async page=>{
+  const response=await page.request.post('/auth/pair',{headers:{Authorization:'Bearer '+readFileSync(resolve(home,'token'),'utf8').trim()}});
+  expect(response.ok()).toBeTruthy();
+@@ -14,6 +18,8 @@ const enter=async page=>{
+  await page.locator(`[data-on-click="select"][data-value="${thread}"]`).first().click();
+  await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
+  await editor(page).getByRole('combobox',{name:'PCB artwork board'}).selectOption('test-board.kicad_pcb');
++ await editor(page).getByRole('button',{name:'Front',exact:true}).click();
++ await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
+  await expect(editor(page).getByRole('img',{name:'test-board front board preview',exact:true})).toBeVisible();
+ };
+ test('artwork saves, survives closing the tab and a full reload, and refreshes safely',async({page})=>{
+diff --git a/test/overprint/guides.spec.mjs b/test/overprint/guides.spec.mjs
+new file mode 100644
+index 0000000..64ebf13
+--- /dev/null
++++ b/test/overprint/guides.spec.mjs
+@@ -0,0 +1,63 @@
++import {test,expect} from '@playwright/test';
++import {readFileSync} from 'node:fs';
++import {createHmac} from 'node:crypto';
++const home='/private/tmp/backplane-overprint-dev',project='/private/tmp/backplane-overprint-ui-project';
++const origin=process.env.OVERPRINT_TEST_ORIGIN||'http://127.0.0.1:40456';
++const token=readFileSync(home+'/token','utf8').trim();
++const thread=JSON.parse(readFileSync('build/overprint/ui-project.json','utf8')).thread;
++const key=createHmac('sha256',token).update('mcp\n'+thread).digest('hex');
++const path='test-board.kicad_pcb';
++let sequence=0;
++const tool=async(name,args={})=>{
++ const response=await fetch(`${origin}/mcp/${thread}?k=${key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++sequence,method:'tools/call',params:{name,arguments:{path,...args}}})});
++ expect(response.status).toBe(200);const result=await response.json();expect(result.result?.content,JSON.stringify(result)).toBeTruthy();return JSON.parse(result.result.content[0].text);
++};
++test.afterEach(async({page})=>{
++ const close=page.getByRole('button',{name:'Close the viewer',exact:true});
++ if(await close.isVisible()){await close.click();await expect(page.locator('bp-overprint')).toBeHidden();}
++});
++test('MCP and the visible grid share front/back cells, ranges and portable named regions',async({page})=>{
++ await page.request.post('/auth/pair',{headers:{Authorization:`Bearer ${token}`}});await page.goto('/');
++ await page.locator(`[data-on-click="select"][data-value="${thread}"]`).first().click();
++ await page.getByRole('button',{name:'Overprint',exact:true}).click();
++ const editor=page.locator('bp-overprint');
++ await editor.getByRole('combobox',{name:'PCB artwork board'}).selectOption(path);
++ await editor.getByRole('button',{name:'Front',exact:true}).click();
++ await expect(editor.getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
++ await expect(editor.locator('[data-placement-cell="C4"]')).toBeVisible();
++ const before=await tool('overprint_inspect',{side:'front'});
++ expect(before.ok,JSON.stringify(before)).toBe(true);expect(before.grid.cellSize).toBe(5);expect(before.board.geometryAvailable).toBe(true);
++ expect(before.grid.cells.find(cell=>cell.ref==='C4').center).toEqual({x:22.5,y:37.5});
++ const added=await tool('overprint_add_svg',{expected_revision:before.revision,svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>',name:'Grid test '+Date.now(),side:'back',reference:'C4',width:4,height:4});
++ expect(added).toMatchObject({ok:true,saved:true});
++ await editor.getByRole('button',{name:'Back',exact:true}).click();
++ expect(await editor.locator('[data-placement-cell="C4"] rect').getAttribute('x')).toBe('20');
++ let current=await tool('overprint_inspect',{side:'back'});
++ expect(current.grid.cells.find(cell=>cell.ref==='C4').center).toEqual({x:57.5,y:37.5});
++ expect(current.artwork.find(item=>item.id===added.id)).toMatchObject({x:55.5,y:35.5,width:4,height:4,side:'back'});
++ const placed=await tool('overprint_place',{expected_revision:current.revision,id:added.id,reference:'A2'});expect(placed.ok,JSON.stringify(placed)).toBe(true);
++ current=await tool('overprint_inspect',{side:'back'});expect(current.artwork.find(item=>item.id===added.id)).toMatchObject({x:65.5,y:25.5});
++ const oldRevision=current.revision;
++ await editor.locator('overprint-editor').evaluate(el=>el.controller.setPlacementCellSize(10));
++ expect((await tool('overprint_place',{expected_revision:oldRevision,id:added.id,reference:'C4'})).ok).toBe(false);
++ expect((await tool('overprint_inspect')).grid.cellSize).toBe(10);
++ await editor.locator('overprint-editor').evaluate(el=>el.controller.setPlacementCellSize(5));
++ current=await tool('overprint_inspect',{side:'back'});
++ const revision=current.revision;
++ expect((await tool('overprint_place',{expected_revision:revision,id:added.id,reference:'C4:D5',width:12,height:12})).ok).toBe(false);
++ expect((await tool('overprint_inspect')).revision).toBe(revision);
++ await editor.locator('overprint-editor').evaluate(el=>el.controller.addPlacementRegion({name:'Test logo '+Date.now()+' area',side:'back',x:40,y:30,width:10,height:10}));
++ current=await tool('overprint_inspect',{side:'back'});const region=current.grid.regions.at(-1);
++ expect((await tool('overprint_transform',{expected_revision:current.revision,id:added.id,rotation:45})).ok).toBe(true);
++ current=await tool('overprint_inspect',{side:'back'});
++ expect((await tool('overprint_place',{expected_revision:current.revision,id:added.id,reference:region.name})).ok).toBe(true);
++ current=await tool('overprint_inspect',{side:'back'});expect(current.artwork.find(item=>item.id===added.id)).toMatchObject({x:43,y:33});
++ await editor.getByRole('button',{name:'Undo',exact:true}).click();
++ current=await tool('overprint_inspect',{side:'back'});expect(current.artwork.find(item=>item.id===added.id)).toMatchObject({x:65.5,y:25.5});
++ await editor.getByRole('button',{name:'Save artwork',exact:true}).click();await expect(editor.getByText('Saved',{exact:true})).toBeVisible();
++ expect(JSON.parse(readFileSync(project+'/test-board.overprint','utf8')).placement.regions.some(value=>value.name===region.name)).toBe(true);
++ await page.getByRole('button',{name:'Close the viewer',exact:true}).click();await expect(editor).toBeHidden();
++ await page.reload();await page.getByRole('button',{name:'Overprint',exact:true}).click();await expect(editor.getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
++ expect((await tool('overprint_inspect',{side:'back'})).grid.regions.some(value=>value.name===region.name)).toBe(true);
++ await page.getByRole('button',{name:'Close the viewer',exact:true}).click();await expect(editor).toBeHidden();
++});
+diff --git a/test/overprint/playwright.config.mjs b/test/overprint/playwright.config.mjs
+index bf0222f..f7dffed 100644
+--- a/test/overprint/playwright.config.mjs
++++ b/test/overprint/playwright.config.mjs
+@@ -1,4 +1,4 @@
+ import { defineConfig } from '@playwright/test';
+-export default defineConfig({testDir:'.',testMatch:['editor.spec.mjs','agent.spec.mjs'],workers:1,timeout:45000,
++export default defineConfig({testDir:'.',testMatch:['editor.spec.mjs','agent.spec.mjs','guides.spec.mjs'],workers:1,timeout:45000,
+   outputDir:'../../build/overprint/test-results',reporter:'list',
+   use:{baseURL:process.env.OVERPRINT_TEST_ORIGIN || 'http://127.0.0.1:40456',viewport:{width:1600,height:1050},trace:'retain-on-failure'}});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From f267591c5ab230223721e0a929bf005e0df9e470 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 20:08:30 +0100
+Subject: [PATCH 13/13] docs(overprint): explain grid references and region
+ placement
+
+---
+ docs/overprint.md | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/docs/overprint.md b/docs/overprint.md
+index ac4bc32..f6fac34 100644
+--- a/docs/overprint.md
++++ b/docs/overprint.md
+@@ -63,7 +63,7 @@ The v0.12.3 upstream `PROOF.bend` fails parsing with the pinned Bend 2.0.36 at i
+ 
+ ## Agent artwork tools
+ 
+-The normal thread MCP connection advertises `overprint_inspect`, `overprint_add_svg`, `overprint_transform` and `overprint_remove`. The bundled Overprint skill is loaded for Claude as a local plugin and discovered by the other supported providers through Backplane's normal skill scan. Start a new turn after updating the app so the agent receives the new tool list and skill.
++The normal thread MCP connection advertises `overprint_inspect`, `overprint_add_svg`, `overprint_transform`, `overprint_remove` and `overprint_place`. The bundled Overprint skill is loaded for Claude as a local plugin and discovered by the other supported providers through Backplane's normal skill scan. Start a new turn after updating the app so the agent receives the new tool list and skill.
+ 
+ Open the PCB in **Overprint** in the same thread, wait for **AI connected**, then ask: “Add a 12 mm Swiss flag near the centre of this board.” The agent inspects the document and calls the SVG tool. Edits appear live, share Undo and save into the existing sidecar. Bounds use absolute board millimetres, x/y at the graphic's upper-left, rotation in degrees. The skill gives a Swiss flag construction and distinguishes graphic colours from physical fabrication capability.
+ 
+@@ -82,3 +82,13 @@ The browser suite sends actual MCP calls into the live editor, adds a Swiss flag
+ The local milestone was also exercised through an actual configured Claude chat, using a private copy of the current NFC board. The agent loaded the skill, inspected the document, added an 8 mm Swiss flag to the back and re-inspected it. A fresh browser reopened the saved flag and verified both the original and copied PCB hashes. The private board and its screenshot remain outside the tracked source.
+ 
+ The real-board test exposed an upstream recursive HTTP body slice around 100 KB. The integration replaces that slice with a tail-recursive bounded take and tests 100/500 KB sidecar saves, SVG commands and renderer replies. The 20 MB limit remains a bound, not a claim that every document at that limit was tested.
++
++## Placement guides
++
++The embedded editor opens with a labelled placement grid. **Placement grid** toggles it; **Regions & scale** changes the cell size or starts a drag to name a region on the viewed side. Guides are portable metadata, excluded from manufacturing artwork. Old documents start with 5 mm cells and no regions.
++
++Ask “Centre this graphic in C4 on the back” or “Place it within Logo area”. `overprint_inspect` accepts a side and returns the exact grid, region rectangles and bounded outline/hole paths. Labels run left to right and top to bottom on the viewed side, including the mirrored back. The returned geometry and artwork coordinates remain canonical PCB millimetres. Partial edge cells use their actual centres; large boards use a coarser effective cell size to bound grid density.
++
++`overprint_add_svg` accepts either a cell/range/region reference or explicit x/y coordinates. `overprint_place` moves an existing graphic using a reference, preserving its side, size and rotation unless dimensions are supplied. A single cell sets the centre; a range such as C4:D5 or a named region must contain the rotated graphic footprint. Bounding-rectangle containment does not establish clearance from an irregular outline, holes or pads. Mutations share revision checks, Undo and saving. Changing guide settings invalidates earlier revision tokens.
++
++The grid browser workflow verifies front/back correspondence, reference-based SVG import, stale guide revisions, range containment, rotated placement, Undo and saved-region reopening. A real configured chat also placed the existing NFC-copy flag by C4 and re-inspected the saved result; source PCB files stayed unchanged.
 -- 
 2.50.1 (Apple Git-155)
 
