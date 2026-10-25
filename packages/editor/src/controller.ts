@@ -45,7 +45,7 @@ export interface EditorController extends EditorControls {
   subscribe(listener: () => void): () => void
   loadBoard(file: File): Promise<void>
   replaceBoard(board: BoardPackage): void
-  restore(document: EditorDocument): Promise<boolean>
+  restore(document: EditorDocument, options?: { signal?: AbortSignal }): Promise<boolean>
   addGraphic(file: File): Promise<void>
   addGraphicAt(file: File, placement: GraphicPlacement, options?: GraphicImportOptions): Promise<string>
   transformGraphic(id: string, patch: GraphicTransform): void
@@ -135,10 +135,10 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
         throw new Error('Board refresh requires the same coordinate bounds. Load a new board to reset artwork.')
       reset(); c.board.value = copy(next)
     },
-    async restore(document) {
+    async restore(document, options = {}) {
       live(); const nextGeneration = ++generation
       const parsed = await parseProject(JSON.stringify(document))
-      if (!session.alive.value || generation !== nextGeneration) return false
+      if (!session.alive.value || generation !== nextGeneration || options.signal?.aborted) return false
       request?.abort(); session.guides.pending.value = undefined; session.guides.drawing.value = false; a.reset(); c.board.value = parsed.board; a.items.value = parsed.artwork
       c.side.value = parsed.side; c.silk.value = parsed.silk; c.maskColor.value = parsed.mask; c.components.value = parsed.fabrication; c.placement.value = parsed.placement ?? defaultPlacement()
       return true

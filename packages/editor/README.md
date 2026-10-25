@@ -58,7 +58,7 @@ editor.destroy()
 
 Set the `controller` DOM property before attaching the element. Each mounted editor needs its own controller. Theme accepts `light`, `dark`, or `system`. Styles live in a shadow root; the host does not need global CSS. The browser registration and mount should happen in a client lifecycle hook when using SSR.
 
-The host supplies a `BoardPackage` and owns storage, authentication, and exports. `getDocument()` returns a detached, JSON-serializable Overprint composition. `await editor.restore(document)` validates and restores it, clearing undo history. It returns `true` when applied or `false` if disposal or a newer board operation cancels it; invalid documents still reject. Subscribe notifications signal document changes; call `getDocument()` when a snapshot is needed.
+The host supplies a `BoardPackage` and owns storage, authentication, and exports. `getDocument()` returns a detached, JSON-serializable Overprint composition. `await editor.restore(document, { signal }?)` validates and restores it, clearing undo history. An aborted signal cancels before the restore commits, so hosts can protect edits made while a document is being parsed. It returns `true` when applied or `false` if disposal or a newer board operation cancels it; invalid documents still reject. Subscribe notifications signal document changes; call `getDocument()` when a snapshot is needed.
 
 - `await readBoard(file, signal?)` imports a board without changing an editing session. Pass the result to `createEditor` or `replaceBoard`.
 - `await exportManufacturingZip(document)` validates a document and returns the standalone manufacturing ZIP bytes. Native fabrication files are required; raw PCB imports alone cannot manufacture.

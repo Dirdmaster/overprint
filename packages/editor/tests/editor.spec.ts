@@ -292,3 +292,17 @@ test('host SVG imports enforce an absolute deadline after reading the graphic', 
   expect(result.artwork).toEqual([])
   expect(result.canUndo).toBe(false)
 })
+
+test('a guarded restore preserves edits made while its document is parsed', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0]
+    const document = editor.getDocument()
+    const signal = new AbortController()
+    const pending = editor.restore(document, { signal: signal.signal })
+    signal.abort()
+    editor.createLayer('layer')
+    return { restored: await pending, layers: editor.getDocument().artwork.length }
+  })
+  expect(result).toEqual({ restored: false, layers: 1 })
+})
