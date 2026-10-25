@@ -10,7 +10,7 @@ import { createControls, type EditorControls } from './controls'
 import { createEditorState, editorStateKey } from '../../../apps/web/app/composables/editor/editorState'
 import { useArtwork } from '../../../apps/web/app/composables/artwork/useArtwork'
 import { useComposition } from '../../../apps/web/app/composables/project/useComposition'
-import { readArtwork } from '../../../apps/web/app/utils/artwork'
+import { readArtwork, isArtworkLocked } from '../../../apps/web/app/utils/artwork'
 import { parseProject, validateProjectBoard, assertProjectSize, type Composition } from '../../../apps/web/app/utils/project'
 import { importBoardFile } from '../../../apps/web/app/utils/importBoardFile'
 import ImportWorker from '../../../apps/web/app/workers/kicadImport?worker&inline'
@@ -29,6 +29,8 @@ export const exportManufacturingZip = async (document: EditorDocument) => {
 
 export type EditorDocument = Composition
 export type EditorOptions = { side?: 'front' | 'back'; mask?: string }
+export type GraphicTransform = { x?: number; y?: number; width?: number; height?: number; rotation?: number }
+export type GraphicPlacement = { name: string; side: 'front' | 'back'; x: number; y: number; width: number; height: number }
 export interface EditorController extends EditorControls {
   getDocument(): EditorDocument
   subscribe(listener: () => void): () => void
@@ -36,6 +38,9 @@ export interface EditorController extends EditorControls {
   replaceBoard(board: BoardPackage): void
   restore(document: EditorDocument): Promise<boolean>
   addGraphic(file: File): Promise<void>
+  addGraphicAt(file: File, placement: GraphicPlacement, signal?: AbortSignal): Promise<string>
+  transformGraphic(id: string, patch: GraphicTransform): void
+  removeGraphic(id: string): void
   addText(drawing: TextDefinition, x: number, y: number): Promise<string | null>
   editText(id: string, patch: Partial<TextDefinition>): Promise<boolean>
   addShape(drawing: ShapeDefinition, x: number, y: number): string
@@ -75,8 +80,23 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
   const listeners = new Set<() => void>()
   let request: AbortController | undefined
   let generation = 0
+  let revision = 0
   const live = () => { if (!session.alive.value) throw new Error('This editor has been disposed.') }
   const reset = () => { request?.abort(); generation++ }
+  const transform = (patch: GraphicTransform) => {
+    const keys = Object.keys(patch)
+    if (!keys.length || keys.some(key => !['x', 'y', 'width', 'height', 'rotation'].includes(key))) throw new Error('Invalid graphic transform.')
+    for (const [key, value] of Object.entries(patch)) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) >= 100000 || (['width', 'height'].includes(key) && value <= 0)) throw new Error('Invalid graphic transform.')
+    }
+  }
+  const graphic = (id: string) => {
+    live()
+    const item = a.items.value.find(item => item.id === id)
+    if (!item || item.kind || item.nativeSilk) throw new Error('Unknown editable graphic.')
+    if (isArtworkLocked(a.items.value, id)) throw new Error('This artwork is locked.')
+    return item
+  }
   const controller: EditorController = {
     ...createControls(session),
     getDocument() {
@@ -123,6 +143,34 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
         width, height, rotation: 0, visible: true })
       a.selection.value = id
     },
+    async addGraphicAt(file, placement, signal) {
+      live()
+      signal?.throwIfAborted()
+      const { name, side, x, y, width, height } = placement
+      if (typeof name !== 'string' || !name.trim() || name.length > 200 || !['front', 'back'].includes(side)) throw new Error('Invalid graphic name or board side.')
+      transform({ x, y, width, height })
+      const current = revision
+      const imported = await readArtwork(file)
+      live()
+      signal?.throwIfAborted()
+      if (revision !== current) throw new Error('The document changed while importing. Inspect it and retry.')
+      if (!a.canAdd.value) throw new Error('This project already has 100 layers, folders, and graphics.')
+      const id = crypto.randomUUID()
+      a.checkpoint()
+      a.items.value.push({ id, name, side, x, y, width, height, source: imported.source, rotation: 0, visible: true })
+      a.selection.value = id
+      return id
+    },
+    transformGraphic(id, patch) {
+      graphic(id); transform(patch)
+      if (!a.canPatch(id, patch)) throw new Error('This artwork or a linked graphic is locked.')
+      a.edit(id, copy(patch))
+    },
+    removeGraphic(id) {
+      const item = graphic(id)
+      if (item.library && a.items.value.some(member => member.library?.instanceId === item.library!.instanceId && isArtworkLocked(a.items.value, member.id))) throw new Error('A linked graphic is locked.')
+      a.remove(id)
+    },
     addText(drawing, x, y) { live(); return session.textDrawing.addText(drawing, c.side.value, x, y) },
     editText(id, patch) { live(); return session.textDrawing.editText(id, patch) },
     addShape(drawing, x, y) { live(); return session.drawing.addShape(drawing, c.side.value, x, y) },
@@ -139,7 +187,8 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
   }, { flush: 'sync' }))
   sessions.set(controller, session)
   session.scope.run(() => watch([a.items, c.board, c.side, c.silk, c.maskColor, c.components], () => {
+    revision++
     for (const listener of listeners) listener()
-  }, { deep: true }))
+  }, { deep: true, flush: 'sync' }))
   return controller
 }

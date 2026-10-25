@@ -8,6 +8,8 @@ export type {
   EditorController,
   EditorDocument,
   EditorOptions,
+  GraphicTransform,
+  GraphicPlacement,
 } from './controller'
 export type { BoardPackage } from '../../../apps/web/app/utils/boardPackage'
 export type { EditorPart } from './parts'

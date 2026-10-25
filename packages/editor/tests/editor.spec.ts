@@ -218,3 +218,57 @@ test('host board reads preserve edits and manufacturing reports missing native f
   expect(result.unchanged).toBe(true)
   expect(result.error).toContain('native Gerbers')
 })
+
+test('host artwork commands validate, respect locks and share Undo with manual edits', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0]
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="red" d="M0 0h32v32H0z"/><path fill="white" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg>'
+    const place = { name: 'Swiss flag', side: 'front', x: 4, y: 5, width: 12, height: 12 }
+    const id = await editor.addGraphicAt(new File([svg], 'flag.svg'), place)
+    const added = editor.getDocument().artwork.find((item: any) => item.id === id)
+    editor.transformGraphic(id, { x: 7, rotation: 45 })
+    const moved = editor.getDocument().artwork.find((item: any) => item.id === id)
+    editor.undo()
+    const undone = editor.getDocument().artwork.find((item: any) => item.id === id)
+    const before = JSON.stringify(editor.getDocument())
+    let rejected = 0
+    for (const patch of [{ width: 0 }, { x: Infinity }, { side: 'back' }]) {
+      try { editor.transformGraphic(id, patch) } catch { rejected++ }
+    }
+    try { await editor.addGraphicAt(new File(['<svg><script/></svg>'], 'bad.svg'), place) } catch { rejected++ }
+    const intact = before === JSON.stringify(editor.getDocument())
+    const locked = editor.getDocument(); locked.artwork[0].locked = true; await editor.restore(locked)
+    try { editor.transformGraphic(id, { x: 9 }) } catch { rejected++ }
+    try { editor.removeGraphic(id) } catch { rejected++ }
+    const unlocked = editor.getDocument(); unlocked.artwork[0].locked = false; await editor.restore(unlocked)
+    editor.removeGraphic(id)
+    const removed = editor.getDocument().artwork.length === 0
+    editor.undo()
+    return { added, moved, undone, rejected, intact, removed, restored: editor.getDocument().artwork[0].id }
+  })
+  expect(result.added).toMatchObject({ name: 'Swiss flag', x: 4, y: 5, width: 12, height: 12, side: 'front' })
+  expect(result.moved).toMatchObject({ x: 7, rotation: 45 })
+  expect(result.undone).toEqual(result.added)
+  expect(result.rejected).toBe(6)
+  expect(result.intact).toBe(true)
+  expect(result.removed).toBe(true)
+  expect(result.restored).toBe(result.added.id)
+})
+
+test('host SVG import refuses cancellation and intervening document edits', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0]
+    const file = new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'], 'graphic.svg')
+    const placement = { name:'Graphic',side:'front',x:1,y:2,width:3,height:3 }
+    const cancelled = new AbortController(); cancelled.abort()
+    let abort = false, changed = false
+    try { await editor.addGraphicAt(file,placement,cancelled.signal) } catch { abort = true }
+    const pending = editor.addGraphicAt(file,placement)
+    editor.createLayer('layer')
+    try { await pending } catch { changed = true }
+    return {abort,changed,items:editor.getDocument().artwork.map((item:any)=>item.kind)}
+  })
+  expect(result).toEqual({abort:true,changed:true,items:['layer']})
+})
