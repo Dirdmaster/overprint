@@ -190,3 +190,23 @@ The text inspector uses a searchable Google Fonts picker. New text starts with G
 `GoogleFontIdentity` and `TextDefinition` are exported types. Saved Google text stores family, variant, version, opaque source identity, byte digest and embedded licence metadata alongside frozen paths. Loading/displaying/exporting text does not download or regenerate a font. Editing requires the pinned font or an explicit replacement. Google text supports Latin glyphs with kerning, without automatic ligatures, variable axes or complex-script shaping.
 
 Hosts can place a graphic with `await editor.addGraphicAt(file, { name, side, x, y, width, height }, { signal?, deadline? }?)`, transform it with `editor.transformGraphic(id, { x?, y?, width?, height?, rotation? })`, and remove it with `editor.removeGraphic(id)`. Positions and dimensions use the board's millimetre coordinates; rotation uses degrees. These operations validate inputs, respect artwork locks and share the manual editor's Undo history. An import rejects if the document changes while its SVG is being read or its optional AbortSignal or absolute Unix-millisecond deadline expires. Document subscriptions run synchronously so hosts can maintain revision tokens before accepting concurrent edits.
+
+### Placement guides
+
+The canvas provides a toggleable labelled grid and **Regions & scale** controls. Draw a rectangle, name it, and use that name when positioning artwork. Columns run left to right from A and rows run top to bottom from 1 on the side being viewed. The back view reflects X; labels stay readable. The default cell size is 5 mm, with clipped edge cells using their actual centres. Large boards use a coarser effective grid to bound the number of cells.
+
+```ts
+const grid = editor.getPlacementGrid('back')
+// Canonical PCB coordinates for an 8 mm graphic centred in the viewed B3 cell.
+const target = editor.resolvePlacement('B3', 'back', 8, 8)
+editor.transformGraphic(graphicId, target)
+// Ranges (B3:D5 or B3-D5) and named regions also resolve.
+editor.addPlacementRegion({ name: 'Logo area', side: 'back', x: 10, y: 20, width: 12, height: 12 })
+editor.resolvePlacement('Logo area', 'back', 8, 8)
+editor.setPlacementGridVisible(true)
+editor.setPlacementCellSize(5)
+```
+
+Single-cell references centre the graphic and permit it to span adjacent cells. Ranges and named regions require the graphic to fit inside their rectangle. All resolved placements must fit the rectangular board bounds; inspect the board outline and holes separately. Region names are unique on each side and cannot look like cell references or ranges. `removePlacementRegion(id)` deletes a guide.
+
+Documents retain optional `placement: { cellSize, regions }` metadata, independently of artwork. Older documents load with defaults. New board imports reset guides; same-bounds board refresh preserves them. Grid visibility is local view state and does not modify the document. Guides never enter manufacturing ink or library artwork.
