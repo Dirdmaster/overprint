@@ -14,6 +14,7 @@ const mask = defineModel<string>('mask', { required: true })
 </script>
 <template>
   <aside
+    part="inspector"
     class="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl bg-surface text-xs shadow-lg md:max-h-full md:w-76 md:self-start"
     aria-label="Board properties"
   >

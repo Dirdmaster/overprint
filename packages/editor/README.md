@@ -121,9 +121,9 @@ Custom controls can call `setTool('select' | 'hand' | 'paint')`, `setPaintColor(
 
 ### Styling
 
-Set `data-theme="light"`, `"dark"`, or `"system"` on each part. Supported inheritable custom properties are `--overprint-canvas`, `--overprint-surface`, `--overprint-soft`, `--overprint-ink`, `--overprint-muted`, `--overprint-line`, `--overprint-accent`, `--overprint-on-accent`, `--overprint-grid`, and `--overprint-font-family`. `--overprint-height` controls canvas height.
+Set `data-theme="light"`, `"dark"`, or `"system"` on each part. Supported inheritable custom properties are `--overprint-canvas`, `--overprint-surface`, `--overprint-soft`, `--overprint-ink`, `--overprint-muted`, `--overprint-line`, `--overprint-accent`, `--overprint-on-accent`, `--overprint-grid`, `--overprint-font-family`, and `--overprint-radius` (optional override for control/panel corner radii). `--overprint-height` controls canvas height.
 
-Use `::part(surface)`, `::part(canvas)`, `::part(panel)`, `::part(toolbar)`, `::part(tool-button)`, `::part(palette)`, `::part(layers)`, `::part(properties)`, `::part(view-controls)`, `::part(zoom-controls)`, and `::part(attribution)` on their corresponding elements. These supported parts avoid dependencies on internal selectors.
+Use `::part(surface)`, `::part(canvas)`, `::part(panel)`, `::part(toolbar)`, `::part(tool-button)`, `::part(palette)`, `::part(layers)`, `::part(properties)`, `::part(view-controls)`, `::part(zoom-controls)`, `::part(inspector-shell)` and `::part(inspector)` on the full editor, and `::part(attribution)` on their corresponding elements. These supported parts avoid dependencies on internal selectors.
 
 ```css
 .my-editor { --overprint-accent: #6d28d9; --overprint-on-accent: white; }

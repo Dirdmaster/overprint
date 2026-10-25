@@ -392,6 +392,7 @@ const focusCanvas = (event: PointerEvent) => {
     <div
       v-if="!canvasOnly"
       ref="inspector"
+      part="inspector-shell"
       class="mx-4 flex min-h-0 md:pointer-events-none md:absolute md:bottom-0 md:right-4 md:top-0 md:mx-0 md:w-76"
     >
       <BoardInspector

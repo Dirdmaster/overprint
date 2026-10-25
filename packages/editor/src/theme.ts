@@ -15,12 +15,13 @@ export const styles =
       /--(canvas|surface|soft|ink|muted|line|accent|on-accent|grid):/g,
       '--overprint-default-$1:',
     )
+    .replace(/border-radius:([^;}]+)/g, 'border-radius:var(--overprint-radius,$1)')
     .replaceAll(':root', ':host')
     .replaceAll('html[data-theme=dark]', ':host([data-theme=dark])')
     .replaceAll('html[data-theme=system]', ':host([data-theme=system])')
 
 export const themeTokens =
-  ':host{' +
+  ':host{--font-sans:var(--overprint-font-family,Inter,sans-serif);' +
   [
     'canvas',
     'surface',
