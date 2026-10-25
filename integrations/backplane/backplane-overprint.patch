@@ -1,7 +1,7 @@
 From 915d55247788f0a54a4311f56f03ec53976e27e2 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:48:50 +0100
-Subject: [PATCH 01/13] feat(overprint): add authenticated board and artwork
+Subject: [PATCH 01/14] feat(overprint): add authenticated board and artwork
  storage
 
 ---
@@ -258,7 +258,7 @@ index 0000000..cf7e582
 From 168d51ac16159cac81911c4bbfe39cbe70b21edd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:54:19 +0100
-Subject: [PATCH 02/13] fix(overprint): require pairing for artwork file
+Subject: [PATCH 02/14] fix(overprint): require pairing for artwork file
  operations
 
 ---
@@ -311,7 +311,7 @@ index eaa1a7b..4e350d3 100644
 From f7ebf4d3441ccd6e0c6bd662eff860588a3c8232 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:18 +0100
-Subject: [PATCH 03/13] fix(overprint): move filesystem work off the hub thread
+Subject: [PATCH 03/14] fix(overprint): move filesystem work off the hub thread
 
 ---
  src/server/effects/overprint.js | 39 +++++++++++++++++++++++++++++++--
@@ -409,7 +409,7 @@ index cf7e582..61e4eaa 100644
 From e1fb5f3c06d819cd753be98d6299238bb8c07428 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 04/13] feat(overprint): embed the artwork editor in the
+Subject: [PATCH 04/14] feat(overprint): embed the artwork editor in the
  workspace
 
 ---
@@ -972,7 +972,7 @@ index 0000000..2e2202d
 From a6112fe81cd653df785ee8d94aa82c95fd26f72b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 05/13] docs(overprint): explain local builds and integration
+Subject: [PATCH 05/14] docs(overprint): explain local builds and integration
  limits
 
 ---
@@ -1071,7 +1071,7 @@ index 0000000..38cb6cf
 From a90160ed4671e373f175a5827f9c910462c8f066 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:44 +0100
-Subject: [PATCH 06/13] feat(overprint): bridge MCP tools to live editor
+Subject: [PATCH 06/14] feat(overprint): bridge MCP tools to live editor
  sessions
 
 ---
@@ -1446,7 +1446,7 @@ index 0000000..f9e6732
 From c09605bb0f96ec35176472d43148c55544805b0e Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:56 +0100
-Subject: [PATCH 07/13] fix(overprint): accept partial artwork transforms
+Subject: [PATCH 07/14] fix(overprint): accept partial artwork transforms
 
 ---
  src/core/mcp.bend               |  4 ++--
@@ -1518,7 +1518,7 @@ index f9e6732..a9bf744 100644
 From bceb1140f910176a78b415a5bcdf47ea3adda2c3 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:38:50 +0100
-Subject: [PATCH 08/13] fix(overprint): renew editor ownership before command
+Subject: [PATCH 08/14] fix(overprint): renew editor ownership before command
  delivery
 
 ---
@@ -1600,7 +1600,7 @@ index a9bf744..fece098 100644
 From 6eb973c6b394c4a879db55dea0acf38d2785f83f Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:52:28 +0100
-Subject: [PATCH 09/13] fix(overprint): read large artwork HTTP bodies without
+Subject: [PATCH 09/14] fix(overprint): read large artwork HTTP bodies without
  recursion
 
 ---
@@ -1722,7 +1722,7 @@ index 0000000..09fd154
 From c74e30ec264e31d9e42c0d64aeda2f52411fb105 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:35 +0100
-Subject: [PATCH 10/13] feat(overprint): apply agent artwork tools in the live
+Subject: [PATCH 10/14] feat(overprint): apply agent artwork tools in the live
  editor
 
 ---
@@ -2101,7 +2101,7 @@ index 2909093..bf0222f 100644
 From d2c4d1beb5bf9be6038da1252b084daecfb26592 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:52 +0100
-Subject: [PATCH 11/13] docs(overprint): document live agent workflow and
+Subject: [PATCH 11/14] docs(overprint): document live agent workflow and
  verification
 
 ---
@@ -2151,7 +2151,7 @@ index 38cb6cf..ac4bc32 100644
 From e6c21a9686e9604a7e6c103e8f7fc26c41400b0b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:27 +0100
-Subject: [PATCH 12/13] feat(overprint): place live artwork by grid cells and
+Subject: [PATCH 12/14] feat(overprint): place live artwork by grid cells and
  named regions
 
 ---
@@ -2488,7 +2488,7 @@ index bf0222f..f7dffed 100644
 From f267591c5ab230223721e0a929bf005e0df9e470 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:30 +0100
-Subject: [PATCH 13/13] docs(overprint): explain grid references and region
+Subject: [PATCH 13/14] docs(overprint): explain grid references and region
  placement
 
 ---
@@ -2522,6 +2522,89 @@ index ac4bc32..f6fac34 100644
 +`overprint_add_svg` accepts either a cell/range/region reference or explicit x/y coordinates. `overprint_place` moves an existing graphic using a reference, preserving its side, size and rotation unless dimensions are supplied. A single cell sets the centre; a range such as C4:D5 or a named region must contain the rotated graphic footprint. Bounding-rectangle containment does not establish clearance from an irregular outline, holes or pads. Mutations share revision checks, Undo and saving. Changing guide settings invalidates earlier revision tokens.
 +
 +The grid browser workflow verifies front/back correspondence, reference-based SVG import, stale guide revisions, range containment, rotated placement, Undo and saved-region reopening. A real configured chat also placed the existing NFC-copy flag by C4 and re-inspected the saved result; source PCB files stayed unchanged.
+-- 
+2.50.1 (Apple Git-155)
+
+
+From aa117931c43d158e169481c01c9778360b548712 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 21:16:22 +0100
+Subject: [PATCH 14/14] feat(overprint): match the embedded editor to Backplane
+ appearance
+
+---
+ docs/overprint.md            |  4 ++++
+ src/web/overprint-session.js | 38 ++++++++++++++++++++++++++++++++----
+ 2 files changed, 38 insertions(+), 4 deletions(-)
+
+diff --git a/docs/overprint.md b/docs/overprint.md
+index f6fac34..9be0c11 100644
+--- a/docs/overprint.md
++++ b/docs/overprint.md
+@@ -92,3 +92,7 @@ Ask “Centre this graphic in C4 on the back” or “Place it within Logo area
+ `overprint_add_svg` accepts either a cell/range/region reference or explicit x/y coordinates. `overprint_place` moves an existing graphic using a reference, preserving its side, size and rotation unless dimensions are supplied. A single cell sets the centre; a range such as C4:D5 or a named region must contain the rotated graphic footprint. Bounding-rectangle containment does not establish clearance from an irregular outline, holes or pads. Mutations share revision checks, Undo and saving. Changing guide settings invalidates earlier revision tokens.
+ 
+ The grid browser workflow verifies front/back correspondence, reference-based SVG import, stale guide revisions, range containment, rotated placement, Undo and saved-region reopening. A real configured chat also placed the existing NFC-copy flag by C4 and re-inspected the saved result; source PCB files stayed unchanged.
++
++## Host appearance
++
++The embedded editor inherits Backplane's live light/dark palette and font through the SDK theme tokens. Square controls, compact toolbar buttons, a docked inspector and the file header use Backplane's visual conventions. The optional SDK radius token and inspector parts keep these choices in this integration; standalone Overprint retains its own appearance. Artwork colours and saved document geometry are independent of the interface theme.
+diff --git a/src/web/overprint-session.js b/src/web/overprint-session.js
+index 27764a7..8f01293 100644
+--- a/src/web/overprint-session.js
++++ b/src/web/overprint-session.js
+@@ -4,8 +4,40 @@ import { connectAgent } from './overprint-agent.js';
+ const sessions = new Map();
+ const opening = new Map();
+ const style = `
+-:host{display:flex;flex-direction:column;height:100%;min-height:0;color:var(--op-ink,#eee);font:13px system-ui;background:var(--op-surface,#161916)}
+-header{display:flex;align-items:center;gap:.5rem;padding:.6rem;border-bottom:1px solid #555;flex-wrap:wrap}button,select{font:inherit;color:inherit;background:transparent;border:1px solid #777;padding:.4rem .65rem;max-width:100%}select{min-width:10rem;flex:1}option{background:#202520;color:#eee}button:disabled{opacity:.45}.notice{padding:.6rem;line-height:1.4}.error{color:#ff998e}.status{margin-left:auto}main{flex:1;min-height:0;display:flex}overprint-editor{flex:1;min-width:0;--overprint-height:100%;--overprint-accent:#acfa71;--overprint-font-family:system-ui}a{color:inherit}
++:host {
++  display:flex; flex-direction:column; height:100%; min-height:0;
++  color:var(--text); background:var(--bg); font:13px/1.5 var(--sans);
++  --overprint-canvas:var(--view); --overprint-surface:var(--panel);
++  --overprint-soft:var(--raise); --overprint-ink:var(--text);
++  --overprint-muted:var(--dim); --overprint-line:var(--line);
++  --overprint-accent:var(--accent); --overprint-on-accent:var(--on-accent);
++  --overprint-grid:var(--line); --overprint-font-family:var(--sans);
++  --overprint-radius:0px;
++}
++* { box-sizing:border-box; }
++header { display:flex; align-items:center; gap:6px; padding:8px; border-bottom:1px solid var(--line); flex-wrap:wrap; background:var(--panel); }
++button,select { font:inherit; color:inherit; background:var(--raise); border:1px solid var(--line); border-radius:0; padding:3px 9px; max-width:100%; min-height:28px; }
++button { cursor:pointer; }
++button:hover,select:hover { border-color:var(--faint); }
++button:focus-visible,select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
++select { min-width:10rem; flex:1; background:var(--bg); }
++option { background:var(--panel); color:var(--text); }
++button:disabled { opacity:.45; cursor:default; }
++.notice { padding:6px 8px; line-height:1.4; color:var(--dim); border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
++.error { color:var(--bad); }
++.status { margin-left:auto; color:var(--dim); }
++main { flex:1; min-height:0; display:flex; }
++overprint-editor { flex:1; min-width:0; --overprint-height:100%; }
++overprint-editor::part(inspector-shell) { right:0; top:0; bottom:0; margin:0; width:260px; }
++overprint-editor::part(inspector) { width:100%; height:100%; max-height:100%; border-left:1px solid var(--line); box-shadow:none; }
++overprint-editor::part(toolbar) { border:1px solid var(--line); gap:2px; }
++overprint-editor::part(tool-button) { width:30px; height:30px; }
++overprint-editor::part(attribution) { min-height:24px; padding:0 8px; border-top:1px solid var(--line); font-size:11px; }
++a { color:inherit; }
++@media (max-width:767px) {
++  overprint-editor::part(inspector-shell) { width:auto; margin:0 8px; }
++  overprint-editor::part(inspector) { height:auto; border:1px solid var(--line); }
++}
+ `;
+ const request = async (thread, input, signal) => {
+   const response = await fetch(`/overprint?thread=${encodeURIComponent(thread)}`, {
+@@ -135,8 +167,6 @@ export function registerOverprintHost() {
+       if (name==='data-active') { if (this.session && this.surface) this.startAgent(); return; }
+       const theme = this.dataset.theme || 'dark';
+       this.surface?.setAttribute('data-theme',theme);
+-      this.style.setProperty('--op-surface',theme === 'light' ? '#fafaf8' : '#161916');
+-      this.style.setProperty('--op-ink',theme === 'light' ? '#202520' : '#eee');
+     }
+     async perform(action) {
+       try { await action(); } catch (error) { this.message.textContent = error.message; this.message.className = 'notice error'; }
 -- 
 2.50.1 (Apple Git-155)
 

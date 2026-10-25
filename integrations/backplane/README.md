@@ -36,3 +36,7 @@ Open a PCB in the thread's Overprint tab and wait for **AI connected**, then ask
 The Backplane editor starts with the labelled grid visible. Ask “Centre the flag in C4 on the back”, “Place it inside B3:D5”, or use **Regions & scale** to drag and name a region, then ask “Place the logo inside Logo area”. Cell labels follow the viewed side; the agent receives those same cells, millimetre rectangles, named regions and bounded outline/hole geometry. Guide settings travel with the portable document and never become manufacturing artwork.
 
 A single cell chooses a centre. A range or named region additionally requires the rotated graphic to fit. This rectangular check does not prove clearance from holes, pads or irregular outlines. Grid changes invalidate earlier revision tokens. A real chat moved the NFC-copy flag to C4, and a fresh reopen verified its saved 8 mm size and unchanged original/copied PCB hashes.
+
+## Backplane appearance
+
+The integration maps the SDK palette and font to Backplane's live theme variables, with square controls, a compact toolbar and a docked inspector. Light and dark modes were checked on the real-board copy, including computed theme/font styles and saved artwork reopening. These are host-level choices; standalone Overprint keeps its existing appearance.
