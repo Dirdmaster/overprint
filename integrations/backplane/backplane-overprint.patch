@@ -1,7 +1,7 @@
 From 915d55247788f0a54a4311f56f03ec53976e27e2 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:48:50 +0100
-Subject: [PATCH 01/14] feat(overprint): add authenticated board and artwork
+Subject: [PATCH 01/16] feat(overprint): add authenticated board and artwork
  storage
 
 ---
@@ -258,7 +258,7 @@ index 0000000..cf7e582
 From 168d51ac16159cac81911c4bbfe39cbe70b21edd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:54:19 +0100
-Subject: [PATCH 02/14] fix(overprint): require pairing for artwork file
+Subject: [PATCH 02/16] fix(overprint): require pairing for artwork file
  operations
 
 ---
@@ -311,7 +311,7 @@ index eaa1a7b..4e350d3 100644
 From f7ebf4d3441ccd6e0c6bd662eff860588a3c8232 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:18 +0100
-Subject: [PATCH 03/14] fix(overprint): move filesystem work off the hub thread
+Subject: [PATCH 03/16] fix(overprint): move filesystem work off the hub thread
 
 ---
  src/server/effects/overprint.js | 39 +++++++++++++++++++++++++++++++--
@@ -409,7 +409,7 @@ index cf7e582..61e4eaa 100644
 From e1fb5f3c06d819cd753be98d6299238bb8c07428 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 04/14] feat(overprint): embed the artwork editor in the
+Subject: [PATCH 04/16] feat(overprint): embed the artwork editor in the
  workspace
 
 ---
@@ -972,7 +972,7 @@ index 0000000..2e2202d
 From a6112fe81cd653df785ee8d94aa82c95fd26f72b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 05/14] docs(overprint): explain local builds and integration
+Subject: [PATCH 05/16] docs(overprint): explain local builds and integration
  limits
 
 ---
@@ -1071,7 +1071,7 @@ index 0000000..38cb6cf
 From a90160ed4671e373f175a5827f9c910462c8f066 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:44 +0100
-Subject: [PATCH 06/14] feat(overprint): bridge MCP tools to live editor
+Subject: [PATCH 06/16] feat(overprint): bridge MCP tools to live editor
  sessions
 
 ---
@@ -1446,7 +1446,7 @@ index 0000000..f9e6732
 From c09605bb0f96ec35176472d43148c55544805b0e Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:56 +0100
-Subject: [PATCH 07/14] fix(overprint): accept partial artwork transforms
+Subject: [PATCH 07/16] fix(overprint): accept partial artwork transforms
 
 ---
  src/core/mcp.bend               |  4 ++--
@@ -1518,7 +1518,7 @@ index f9e6732..a9bf744 100644
 From bceb1140f910176a78b415a5bcdf47ea3adda2c3 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:38:50 +0100
-Subject: [PATCH 08/14] fix(overprint): renew editor ownership before command
+Subject: [PATCH 08/16] fix(overprint): renew editor ownership before command
  delivery
 
 ---
@@ -1600,7 +1600,7 @@ index a9bf744..fece098 100644
 From 6eb973c6b394c4a879db55dea0acf38d2785f83f Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:52:28 +0100
-Subject: [PATCH 09/14] fix(overprint): read large artwork HTTP bodies without
+Subject: [PATCH 09/16] fix(overprint): read large artwork HTTP bodies without
  recursion
 
 ---
@@ -1722,7 +1722,7 @@ index 0000000..09fd154
 From c74e30ec264e31d9e42c0d64aeda2f52411fb105 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:35 +0100
-Subject: [PATCH 10/14] feat(overprint): apply agent artwork tools in the live
+Subject: [PATCH 10/16] feat(overprint): apply agent artwork tools in the live
  editor
 
 ---
@@ -2101,7 +2101,7 @@ index 2909093..bf0222f 100644
 From d2c4d1beb5bf9be6038da1252b084daecfb26592 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:52 +0100
-Subject: [PATCH 11/14] docs(overprint): document live agent workflow and
+Subject: [PATCH 11/16] docs(overprint): document live agent workflow and
  verification
 
 ---
@@ -2151,7 +2151,7 @@ index 38cb6cf..ac4bc32 100644
 From e6c21a9686e9604a7e6c103e8f7fc26c41400b0b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:27 +0100
-Subject: [PATCH 12/14] feat(overprint): place live artwork by grid cells and
+Subject: [PATCH 12/16] feat(overprint): place live artwork by grid cells and
  named regions
 
 ---
@@ -2488,7 +2488,7 @@ index bf0222f..f7dffed 100644
 From f267591c5ab230223721e0a929bf005e0df9e470 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:30 +0100
-Subject: [PATCH 13/14] docs(overprint): explain grid references and region
+Subject: [PATCH 13/16] docs(overprint): explain grid references and region
  placement
 
 ---
@@ -2529,7 +2529,7 @@ index ac4bc32..f6fac34 100644
 From aa117931c43d158e169481c01c9778360b548712 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 21:16:22 +0100
-Subject: [PATCH 14/14] feat(overprint): match the embedded editor to Backplane
+Subject: [PATCH 14/16] feat(overprint): match the embedded editor to Backplane
  appearance
 
 ---
@@ -2605,6 +2605,641 @@ index 27764a7..8f01293 100644
      }
      async perform(action) {
        try { await action(); } catch (error) { this.message.textContent = error.message; this.message.className = 'notice error'; }
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 28d1ce7024b9100025f2eaafd7b7000f63cd30dd Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 22:15:39 +0100
+Subject: [PATCH 15/16] feat(overprint): edit saved artwork without an open
+ viewer
+
+---
+ scripts/build-overprint.mjs          |   6 +-
+ src/core/mcp.bend                    |   4 +-
+ src/server/effects/overprint.js      |  77 +++++++++++++++++--
+ src/web/overprint-agent.js           |  22 +++++-
+ src/web/overprint-background.js      |  27 +++++++
+ src/web/overprint-session.js         |   3 +-
+ src/web/overprint-skill/SKILL.md     |   8 +-
+ test/overprint/agent.spec.mjs        |   2 +-
+ test/overprint/background.spec.mjs   |  75 ++++++++++++++++++
+ test/overprint/broker.test.cjs       |  31 +++++++-
+ test/overprint/playwright.config.mjs |   2 +-
+ test/overprint/storage.test.cjs      |   2 +-
+ tools/browser/src/main.ts            |   7 ++
+ tools/browser/src/overprint.ts       | 111 +++++++++++++++++++++++++++
+ 14 files changed, 357 insertions(+), 20 deletions(-)
+ create mode 100644 src/web/overprint-background.js
+ create mode 100644 test/overprint/background.spec.mjs
+ create mode 100644 tools/browser/src/overprint.ts
+
+diff --git a/scripts/build-overprint.mjs b/scripts/build-overprint.mjs
+index 690cc14..0620400 100644
+--- a/scripts/build-overprint.mjs
++++ b/scripts/build-overprint.mjs
+@@ -3,7 +3,7 @@
+ // optional model-converter assets. No runtime CDN or hosted editor dependency.
+ import { resolve, dirname, join } from 'node:path';
+ import { fileURLToPath, pathToFileURL } from 'node:url';
+-import { existsSync, mkdirSync, cpSync, copyFileSync } from 'node:fs';
++import { existsSync, mkdirSync, cpSync, copyFileSync, writeFileSync } from 'node:fs';
+ const root = resolve(dirname(fileURLToPath(import.meta.url)),'..');
+ const source = process.env.OVERPRINT_SOURCE;
+ if (!source || !existsSync(join(source,'packages/editor/dist/editor.js'))) throw new Error('Set OVERPRINT_SOURCE to a built Overprint source checkout.');
+@@ -11,7 +11,7 @@ const output = resolve(process.argv[2] || join(root,'build/overprint/web'));
+ const { build } = await import(pathToFileURL(join(source,'node_modules/vite/dist/node/index.js')).href);
+ await build({configFile:false,root,resolve:{alias:{'@overprint/editor':join(source,'packages/editor/dist/editor.js'),vue:join(source,'node_modules/vue/dist/vue.runtime.esm-bundler.js')}},
+   define:{'process.env.NODE_ENV':JSON.stringify('production'),__VUE_OPTIONS_API__:true,__VUE_PROD_DEVTOOLS__:false,__VUE_PROD_HYDRATION_MISMATCH_DETAILS__:false},
+-  build:{emptyOutDir:false,outDir:join(output,'overprint'),lib:{entry:join(root,'src/web/overprint-session.js'),formats:['es'],fileName:()=> 'editor-bundle.js'}}});
++  build:{emptyOutDir:false,outDir:join(output,'overprint'),lib:{entry:{'editor-bundle':join(root,'src/web/overprint-session.js'),'background-bundle':join(root,'src/web/overprint-background.js')},formats:['es'],fileName:(_format,name)=> `${name}.js`}}});
+ cpSync(join(source,'apps/web/public/model-converter'),join(output,'model-converter'),{recursive:true});
+ mkdirSync(join(output,'overprint'),{recursive:true});
+ for(const name of ['LICENSE','THIRD_PARTY_NOTICES.txt']) copyFileSync(join(source,'packages/editor',name),join(output,'overprint',name));
+@@ -19,3 +19,5 @@ mkdirSync(join(output,'overprint/skills/overprint'),{recursive:true});
+ copyFileSync(join(root,'src/web/overprint-skill/SKILL.md'),join(output,'overprint/skills/overprint/SKILL.md'));
+ mkdirSync(join(output,'overprint/.claude-plugin'),{recursive:true});
+ copyFileSync(join(root,'src/web/overprint-skill/plugin.json'),join(output,'overprint/.claude-plugin/plugin.json'));
++
++writeFileSync(join(output,'overprint/background.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Overprint background worker</title></head><body><script type="module" src="./background-bundle.js"></script></body></html>');
+diff --git a/src/core/mcp.bend b/src/core/mcp.bend
+index eb29403..3aeaaab 100644
+--- a/src/core/mcp.bend
++++ b/src/core/mcp.bend
+@@ -777,8 +777,8 @@ def Mcp.mail.tools() -> List<&2, J.Json>:
+ # Live artwork tools use millimetres in the board's own coordinates. A revision
+ # comes from inspect, not the sidecar hash. Mutations are visible and undoable.
+ def Mcp.overprint.tools() -> List<&2, J.Json>:
+-  [Tool.def("overprint_inspect", "Inspect the live Overprint document in THIS thread. Returns revision, artwork, bounded outline/hole geometry, and the same labelled placement grid and named regions the person sees. Optional side selects front/back grid orientation; defaults to the viewed side.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("side", "string", "Optional front or back grid; A1 is top-left of that viewed side.")], ["path"]),
+-   Tool.def("overprint_add_svg", "Add SVG artwork through the live editor with Undo and normal sidecar saving. Inspect first; expected_revision must match. Supply width/height and either reference (cell C4, range B3:D5 or named region) or absolute board x/y millimetres. A cell centres the graphic; a range/region also requires it to fit. Rectangular bounds alone are not physical clearance approval.",
++  [Tool.def("overprint_inspect", "Inspect this thread's Overprint document, automatically loading the PCB in the background when its tab is closed. Returns revision, artwork, bounded outline/hole geometry, and the same labelled placement grid and named regions the person sees. Optional side selects front/back grid orientation; defaults to the viewed side.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("side", "string", "Optional front or back grid; A1 is top-left of that viewed side.")], ["path"]),
++   Tool.def("overprint_add_svg", "Add SVG artwork with normal sidecar saving. Works with the tab closed via a background editor; an open editor shares Undo. Inspect first; expected_revision must match. Supply width/height and either reference (cell C4, range B3:D5 or named region) or absolute board x/y millimetres. A cell centres the graphic; a range/region also requires it to fit. Rectangular bounds alone are not physical clearance approval.",
+      [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("svg", "string", "Self-contained SVG source."), Tool.prop("name", "string", "Artwork label."), Tool.prop("reference", "string", "Cell, range or named region on the specified side; use instead of x/y."), Tool.prop("x", "number", "Left X in absolute board mm, only without reference."), Tool.prop("y", "number", "Top Y in absolute board mm, only without reference."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("side", "string", "front or back.")], ["path", "expected_revision", "svg", "name", "width", "height", "side"]),
+    Tool.def("overprint_place", "Centre existing artwork in a labelled cell, cell range or named region on its own board side. Inspect first and supply expected_revision. Optional width/height resize it; otherwise preserve size and rotation. Uses the rotated footprint for bounds/range containment, with Undo and normal saving. A1 is the viewed side's top-left. Reinspect when grid/regions change.",
+      [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect."), Tool.prop("reference", "string", "For example C4, B3:D5, or Logo area."), Tool.prop("width", "number", "Optional new width in mm."), Tool.prop("height", "number", "Optional new height in mm.")], ["path", "expected_revision", "id", "reference"]),
+diff --git a/src/server/effects/overprint.js b/src/server/effects/overprint.js
+index 42f4a52..9cd1e29 100644
+--- a/src/server/effects/overprint.js
++++ b/src/server/effects/overprint.js
+@@ -126,7 +126,8 @@ function bp_overprint_dispatch(root, body) {
+ // This broker holds only bounded, ephemeral commands. Artwork always changes in
+ // the renderer's controller and uses the normal guarded save operation.
+ function bp_overprint_broker(config = {}) {
+-  const leases = new Map();
++  const leases = new Map(), jobs = new Map();
++  let closed=false;
+   const leaseMs = config.leaseMs ?? 30000, commandMs = config.commandMs ?? 15000, pollMs = config.pollMs ?? 20000;
+   const fail = (error, code = 409) => ({ok:false, code, error});
+   const validPath = p => typeof p === 'string' && p.endsWith('.kicad_pcb') && !p.startsWith('/') && !/[\\\x00-\x1f]/.test(p) && p.split('/').every(x=>x && !x.startsWith('.'));
+@@ -165,8 +166,19 @@ function bp_overprint_broker(config = {}) {
+     const k=key(root,thread,input.path);let lease=leases.get(k);
+     if(lease && lease.expires<=Date.now()){drop(k,'The editor connection expired.');lease=null;}
+     if(input.op==='connect'){
++      if(jobs.has(k))return fail('Background artwork is being saved. Reconnecting shortly.');
+       if(lease && lease.client!==input.client)return fail('This board already has a live editor in this thread.');
+-      if(!lease){if(leases.size>=64)return fail('Too many open editors.',503);lease={client:input.client,poll:null,command:null};leases.set(k,lease);}
++      if(!lease){
++        if(closed || leases.size>=64)return fail('The artwork service is busy or closing.',503);
++        lease={client:input.client,poll:null,command:null};leases.set(k,lease);renew(k,lease);
++        if(config.currentRevision){
++          let revision;
++          try {revision=await config.currentRevision(root,input.path);}
++          catch(error){drop(k,'Could not read saved artwork.');return fail(error.message,503);}
++          if(leases.get(k)!==lease)return fail('The editor connection changed. Retry shortly.');
++          if(input.revision!==revision){drop(k,'Reloading the latest saved artwork.');return {ok:true,reopen:true};}
++        }
++      }
+       renew(k,lease);return {ok:true,lease_ms:leaseMs};
+     }
+     if(!lease || lease.client!==input.client)return fail('This editor does not own the live connection.');
+@@ -204,7 +216,18 @@ function bp_overprint_broker(config = {}) {
+     }
+     if((tool==='overprint_transform'||tool==='overprint_remove'||tool==='overprint_place')&&(typeof args.id!=='string'||!args.id||args.id.length>256))return fail('Provide an artwork id from inspect.',400);
+     const k=key(root,thread,args.path),lease=leases.get(k);
+-    if(!lease || lease.expires<=Date.now()){if(lease)drop(k,'The editor connection expired.');return fail('Open this board in the Overprint tab of this thread first.',503);}
++    if(!lease || lease.expires<=Date.now()){
++      if(lease)drop(k,'The editor connection expired.');
++      if(closed || !config.background)return fail('The background artwork runtime is unavailable.',503);
++      if(jobs.has(k))return fail('Another artwork command is in progress. Inspect again after it finishes.');
++      if(jobs.size>=4)return fail('Background artwork is busy. Retry shortly.',503);
++      const controller=new AbortController();jobs.set(k,controller);
++      try {
++        const completed=await config.background(root,thread,tool,args,controller.signal);
++        return completed.result;
++      } catch(error){return fail(error.message || 'Background artwork failed.',503);}
++      finally {jobs.delete(k);}
++    }
+     if(lease.command)return fail('Another artwork command is in progress. Inspect again after it finishes.');
+     return new Promise(resolve=>{
+       const command={id:require('node:crypto').randomUUID(),tool,args,deadline:Date.now()+commandMs,resolve,delivered:false};
+@@ -212,9 +235,53 @@ function bp_overprint_broker(config = {}) {
+       lease.command=command;deliver(k,lease);
+     });
+   }
+-  return {http,agent,close(){for(const k of leases.keys())drop(k,'Broker closed.');},size(){return leases.size;}};
++  return {http,agent,close(){closed=true;for(const controller of jobs.values())controller.abort();for(const k of leases.keys())drop(k,'Broker closed.');},size(){return leases.size;}};
++}
++// Render unopened boards in a disposable SDK session using the same commands.
++// Storage remains the authority for paths, revision conflicts and atomic writes.
++async function bp_overprint_background(root,thread,tool,args,signal) {
++  const opened=JSON.parse(await bp_overprint_dispatch(root,JSON.stringify({op:'open',path:args.path})));
++  if(!opened.ok)return {result:opened};
++  signal.throwIfAborted();
++  const fs=require('node:fs'),path=require('node:path');
++  const arg=name=>{const i=process.argv.indexOf(name);return i>=0?process.argv[i+1]:undefined;};
++  const home=arg('--home') || path.join(require('node:os').homedir(),'.backplane-bend');
++  const helper=process.env.BACKPLANE_BROWSER || path.join(path.dirname(process.execPath),'backplane-browser'+(process.platform==='win32'?'.exe':''));
++  if(!fs.existsSync(helper))throw new Error('The Backplane background artwork helper is missing. Rebuild the browser helper.');
++  const port=Number(arg('--port') || 3787);
++  if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid local service port.');
++  const token=fs.readFileSync(path.join(home,'token'),'utf8').trim();
++  const deadline=Date.now()+30000;
++  const output=await new Promise((resolve,reject)=>{
++    const child=require('node:child_process').execFile(helper,['--overprint'],{timeout:30000,maxBuffer:26*1024*1024,signal},(error,stdout)=>{
++      try {
++        const output=JSON.parse(stdout);
++        if(output?.result && typeof output.result.ok==='boolean'){resolve(output);return;}
++      }catch{}
++      reject(new Error(error?'Background artwork did not finish. Inspect before retrying.':'Invalid background artwork result.'));
++    });
++    child.stdin.on('error',()=>{});
++    child.stdin.end(JSON.stringify({origin:'http://127.0.0.1:'+port,token,opened,tool,args,deadline}));
++  });
++  signal.throwIfAborted();
++  if(!output.result || typeof output.result.ok!=='boolean')throw new Error('Invalid background artwork result.');
++  if(!output.result.ok || tool==='overprint_inspect')return {result:output.result};
++  if(!output.document)throw new Error('Background artwork returned no document.');
++  if(Date.now()>=deadline)throw new Error('Background artwork expired before saving. Inspect before retrying.');
++  const saved=JSON.parse(await bp_overprint_dispatch(root,JSON.stringify({op:'save',path:args.path,sourceHash:opened.sourceHash,revision:opened.revision,document:output.document})));
++  if(!saved.ok)return {result:{ok:false,applied:false,error:saved.error,code:saved.code}};
++  return {result:{...output.result,revision:'background:'+opened.sourceHash+':'+saved.revision+':0',saved:true},revision:saved.revision};
+ }
+-const bp_overprint_live = bp_overprint_broker();
++const bp_overprint_live = bp_overprint_broker({background:bp_overprint_background,currentRevision:async(root,path)=>{
++  const opened=JSON.parse(await bp_overprint_dispatch(root,JSON.stringify({op:'open',path})));
++  if(!opened.ok)throw new Error(opened.error);
++  return opened.revision;
++}});
++// Signal listeners replace the runtime default, so retain normal termination.
++process.once('exit',()=>bp_overprint_live.close());
++for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
++  bp_overprint_live.close();process.exit(signal==='SIGTERM'?143:130);
++});
+ function bp_overprint_run(root,thread,body,k) {
+   let input;try{input=JSON.parse(body);}catch{return io_park_promise(Promise.resolve(JSON.stringify({ok:false,code:400,error:'Invalid JSON.'})),k,result=>result);}
+   const promise = ['connect','poll','reply','disconnect'].includes(input?.op)
+diff --git a/src/web/overprint-agent.js b/src/web/overprint-agent.js
+index d646959..cbea873 100644
+--- a/src/web/overprint-agent.js
++++ b/src/web/overprint-agent.js
+@@ -9,7 +9,7 @@ const inspect = (session, requestedSide) => {
+     side,viewedSide:document.side,grid:session.editor.getPlacementGrid(side),
+     artwork:document.artwork.map(({source,drawing,gold,library,...item})=>({...item,linked:!!library})) };
+ };
+-const applyCommand = async (session, command, save, signal) => {
++export const applyCommand = async (session, command, save, signal) => {
+   const {tool,args} = command;
+   const guard=()=>{signal.throwIfAborted();if(Date.now()>=command.deadline)throw new Error('This artwork command expired. Inspect before retrying.');};
+   guard();
+@@ -52,7 +52,25 @@ export function connectAgent(session, request, save, status) {
+   const run = async () => {
+     while (!stopped) {
+       try {
+-        if (!connected) { await call({op:'connect'}); connected=true; status('AI connected'); }
++        if (!connected) {
++          const connection=await call({op:'connect',revision:session.revision});
++          if (connection.reopen) {
++            if (session.pending || session.edits!==session.saved) throw new Error('Background artwork changed while you have unsaved edits. Save or download them before reopening.');
++            const edits=session.edits, changed=new AbortController();
++            const signal=AbortSignal.any([lifetime.signal,changed.signal]);
++            const stop=session.editor.subscribe(()=>changed.abort());
++            try {
++              const opened=await request(session.thread,{op:'open',path:session.path},signal);
++              if (session.edits!==edits || signal.aborted) throw new Error('The document changed while reconnecting. Your edits were preserved.');
++              if (!opened.document || opened.sourceHash!==session.sourceHash) throw new Error('The PCB changed. Refresh it before reconnecting.');
++              if (!await session.editor.restore(opened.document,{signal})) throw new Error('The latest artwork could not be reopened. Your edits were preserved.');
++              clearTimeout(session.timer); session.revision=opened.revision; session.saved=session.edits;
++              for (const listener of session.listeners) listener();
++            } finally {stop();}
++            continue;
++          }
++          connected=true; status('AI connected');
++        }
+         const {command} = await call({op:'poll'});
+         if (stopped || !command) continue;
+         let result;
+diff --git a/src/web/overprint-background.js b/src/web/overprint-background.js
+new file mode 100644
+index 0000000..2991b8a
+--- /dev/null
++++ b/src/web/overprint-background.js
+@@ -0,0 +1,27 @@
++// Run the same controller commands without requiring a person to open a viewer.
++import { createEditor, readBoard } from '@overprint/editor';
++import { applyCommand } from './overprint-agent.js';
++
++export async function executeBackground({opened,tool,args,deadline}) {
++  if (!Number.isFinite(deadline) || deadline <= Date.now()) throw new Error('This artwork command expired. Inspect before retrying.');
++  const signal = AbortSignal.timeout(Math.max(1,deadline-Date.now()));
++  const board = await readBoard(new File([opened.source], opened.path.split('/').pop()), signal);
++  signal.throwIfAborted();
++  const editor = createEditor(board);
++  let unsubscribe;
++  try {
++    if (opened.document) {
++      if (!await editor.restore(opened.document,{signal})) throw new Error('The saved document could not be restored.');
++      editor.replaceBoard(board);
++    }
++    const session = {editor,identity:`background:${opened.sourceHash}:${opened.revision ?? 'empty'}`,edits:0,blocked:'',error:''};
++    unsubscribe = editor.subscribe(() => { session.edits++; });
++    const result = await applyCommand(session,{tool,args,deadline},async () => {},signal);
++    signal.throwIfAborted();
++    return {result,...(result.ok && tool !== 'overprint_inspect' ? {document:editor.getDocument()} : {})};
++  } finally {
++    unsubscribe?.();
++    editor.destroy();
++  }
++}
++window.executeOverprintBackground = executeBackground;
+diff --git a/src/web/overprint-session.js b/src/web/overprint-session.js
+index 8f01293..8a6cabc 100644
+--- a/src/web/overprint-session.js
++++ b/src/web/overprint-session.js
+@@ -163,7 +163,8 @@ export function registerOverprintHost() {
+         if (this.session.saved !== this.session.edits) save(this.session).catch(() => {});
+       }
+     }
+-    attributeChangedCallback(name) {
++    attributeChangedCallback(name, previous, next) {
++      if (name==='data-active' && previous===next) return;
+       if (name==='data-active') { if (this.session && this.surface) this.startAgent(); return; }
+       const theme = this.dataset.theme || 'dark';
+       this.surface?.setAttribute('data-theme',theme);
+diff --git a/src/web/overprint-skill/SKILL.md b/src/web/overprint-skill/SKILL.md
+index 8ecd315..b1a7737 100644
+--- a/src/web/overprint-skill/SKILL.md
++++ b/src/web/overprint-skill/SKILL.md
+@@ -1,13 +1,13 @@
+ ---
+ name: overprint
+-description: Edit PCB artwork in Backplane's open Overprint editor. Use for adding SVG graphics or flags, positioning/resizing artwork by labelled grid cells or named regions, removing graphics, or inspecting artwork layers.
++description: Edit PCB artwork in Backplane, whether or not its Overprint tab is open. Use for adding SVG graphics or flags, positioning/resizing artwork by labelled grid cells or named regions, removing graphics, or inspecting artwork layers.
+ ---
+ 
+-Use the `overprint_*` MCP tools for artwork. KiCad owns PCB geometry; Overprint owns the artwork document. Ask the person to open the desired PCB in this thread's Overprint tab if no editor is connected.
++Use the `overprint_*` MCP tools for artwork. KiCad owns PCB geometry; Overprint owns the artwork document. Do not ask the person to open a tab before editing. The tools automatically load the selected PCB in a background editor when no live editor is connected, and save its portable artwork file. An open editor is used when available.
+ 
+ 1. Call `overprint_inspect` with the project-relative `.kicad_pcb` path. Read its board bounds, artwork IDs, locks, revision and grid. For a specific board side, pass `side: front` or `side: back`; the returned grid matches that side as viewed. A1 is the top-left, columns run left-to-right and rows top-to-bottom, including on the back. Cell coordinates in the result are already converted to canonical board coordinates. Use the returned effective cellSize; 5 mm is the default, and very large boards use a coarser bounded grid. The outline and holes are available when geometryAvailable is true; inspect them before asserting clearance. Coordinates are absolute board millimetres: x/y are the unrotated artwork's upper-left corner, width/height are millimetres, rotation is degrees. Keep the requested design within the outline and clear of holes/components where visible. Rectangular bounds alone do not establish clearance.
+ 2. For new artwork, create a self-contained SVG with a viewBox and outlined geometry. Use `overprint_add_svg` with a descriptive name, explicit front/back side, dimensions and either a `reference` (C4, B3:D5, or Logo area) or absolute x/y coordinates. A single cell centres the artwork even if the artwork is larger than that cell, provided its bounds still fit the board. A cell range or named region also requires the artwork to fit inside that rectangle. The guides are not artwork and stay out of manufacturing output. A Swiss flag is square: red background, centered white cross, arms one-sixth longer than their width. An exact simple construction uses viewBox `0 0 32 32`, a red 32-square and white path `M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z`. For existing graphics use `overprint_place` with its ID and `reference` for grid or named-region placement; it preserves size/rotation unless width/height are supplied, and uses that graphic’s own side. Inspect that side’s grid first. Use `overprint_transform` for absolute coordinate/rotation edits or `overprint_remove` to delete a graphic. The person can draw and name regions under Regions & scale; region names are side-specific and persist with the project. Preserve unrelated artwork and locked/native layers.
+-3. Supply `expected_revision` from the latest successful inspection or edit. Reinspect after a revision conflict. Each successful edit shares the editor's Undo history and saves through the normal sidecar path. If a tool reports `applied:true` with a save error, the local edit already exists: inspect and resolve saving before adding it again. After a timeout or disconnect, inspect before retrying because the edit may have completed.
+-4. Inspect the result and report its size, position, side and save status. The person can move or Undo it in the editor. A tool result establishes document changes, not a visual or fabrication review; only claim visual verification when you actually inspected a preview. Raw PCB imports have no native manufacturing files.
++3. Supply `expected_revision` from the latest successful inspection or edit. Reinspect after a revision conflict. Each successful edit saves through the guarded sidecar path. With an open editor it also shares that editor's Undo history. Background edits appear when the person later opens the board; they do not retain a closed session's Undo history. If a tool reports `applied:true` with a save error, the local edit already exists: inspect and resolve saving before adding it again. After a timeout or disconnect, inspect before retrying because the edit may have completed.
++4. Inspect the result and report its size, position, side and save status. The person can open the editor to inspect or move the saved artwork. Never describe a merely prepared SVG as placed or saved. A tool result establishes document changes, not a visual or fabrication review; only claim visual verification when you actually inspected a preview. Raw PCB imports have no native manufacturing files.
+ 
+ For multicolour graphics, colours express artwork intent in the editor. Confirm the intended fabrication process before claiming a physical board will reproduce those colours.
+diff --git a/test/overprint/agent.spec.mjs b/test/overprint/agent.spec.mjs
+index 9fe98d7..290ec6a 100644
+--- a/test/overprint/agent.spec.mjs
++++ b/test/overprint/agent.spec.mjs
+@@ -56,7 +56,7 @@ test('MCP adds a Swiss flag live, respects revisions, saves, reopens and shares
+  expect(JSON.parse(readFileSync(project+'/test-board.overprint','utf8')).artwork.some(item=>item.id===added.id)).toBe(true);
+  await page.getByRole('button',{name:'Close the viewer',exact:true}).first().click();
+  await expect(editor(page)).toBeHidden();
+- expect((await tool('overprint_inspect')).ok).toBe(false);
++ expect((await tool('overprint_inspect')).ok).toBe(true);
+  await page.reload();
+  await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
+  await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
+diff --git a/test/overprint/background.spec.mjs b/test/overprint/background.spec.mjs
+new file mode 100644
+index 0000000..af24e89
+--- /dev/null
++++ b/test/overprint/background.spec.mjs
+@@ -0,0 +1,75 @@
++import {test,expect} from '@playwright/test';
++import {readFileSync} from 'node:fs';
++import {createHmac} from 'node:crypto';
++const home='/private/tmp/backplane-overprint-dev',project='/private/tmp/backplane-overprint-ui-project';
++const origin=process.env.OVERPRINT_TEST_ORIGIN||'http://127.0.0.1:40456';
++const token=readFileSync(home+'/token','utf8').trim();
++const thread=JSON.parse(readFileSync('build/overprint/ui-project.json','utf8')).thread;
++const key=createHmac('sha256',token).update('mcp\n'+thread).digest('hex'),path='test-board.kicad_pcb';
++let seq=0;
++const tool=async(name,args={})=>{
++ const response=await fetch(`${origin}/mcp/${thread}?k=${key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++seq,method:'tools/call',params:{name,arguments:{path,...args}}})});
++ const result=await response.json();expect(result.result?.content,JSON.stringify(result)).toBeTruthy();return JSON.parse(result.result.content[0].text);
++};
++const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="red" d="M0 0h32v32H0z"/><path fill="white" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg>';
++test.afterEach(async({page})=>{
++ const close=page.getByRole('button',{name:'Close the viewer',exact:true});
++ if(await close.isVisible()){
++  const disconnected=page.waitForResponse(r=>r.url().includes('/overprint?thread=') && r.request().postDataJSON()?.op==='disconnect',{timeout:5000}).catch(()=>{});
++  await close.click();await disconnected;
++ }
++});
++const enter=async page=>{
++ await page.request.post('/auth/pair',{headers:{Authorization:`Bearer ${token}`}});await page.goto('/');
++ await page.locator(`[data-on-click="select"][data-value="${thread}"]`).first().click();await page.getByRole('button',{name:'Overprint',exact:true}).click();
++ await page.locator('bp-overprint').getByRole('combobox',{name:'PCB artwork board'}).selectOption(path);
++};
++test('closed-tab MCP edits save, reject stale/invalid input and reopen without another request',async({page})=>{
++ const pcb=readFileSync(project+'/'+path),before=await tool('overprint_inspect',{side:'back'});
++ expect(before.ok,JSON.stringify(before)).toBe(true);expect(before.revision).toMatch(/^background:/);
++ const added=await tool('overprint_add_svg',{expected_revision:before.revision,svg,name:'Background flag '+Date.now(),side:'back',reference:'A8',width:5,height:5});
++ expect(added,JSON.stringify(added)).toMatchObject({ok:true,saved:true});
++ let current=await tool('overprint_inspect',{side:'back'});expect(current.artwork.find(item=>item.id===added.id)).toMatchObject({x:65,y:55,width:5,height:5,side:'back'});
++ expect(current.revision).toBe(added.revision);
++ expect((await tool('overprint_remove',{expected_revision:before.revision,id:added.id})).ok).toBe(false);
++ expect((await tool('overprint_add_svg',{expected_revision:current.revision,svg:'<svg><script/></svg>',name:'Bad',side:'back',x:10,y:20,width:5,height:5})).ok).toBe(false);
++ expect((await tool('overprint_inspect')).revision).toBe(current.revision);
++ expect(readFileSync(project+'/'+path)).toEqual(pcb);
++ await enter(page);const editor=page.locator('bp-overprint');await expect(editor.getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
++ expect(await editor.locator('overprint-editor').evaluate((el,id)=>el.controller.getDocument().artwork.some(item=>item.id===id),added.id)).toBe(true);
++});
++test('opening a viewer during background work automatically reloads the saved result',async({page})=>{
++ let release,started;const gate=new Promise(resolve=>release=resolve),connecting=new Promise(resolve=>started=resolve);let held=false;
++ await page.route('**/overprint?thread=*',async route=>{
++  const input=route.request().postDataJSON();if(input.op==='connect' && input.path===path && !held){held=true;started();await gate;}
++  await route.continue();
++ });
++ const before=await tool('overprint_inspect');expect(before.ok,JSON.stringify(before)).toBe(true);
++ await enter(page);await connecting;
++ const added=await tool('overprint_add_svg',{expected_revision:before.revision,svg,name:'Opening flag '+Date.now(),side:'front',x:10,y:20,width:5,height:5});
++ expect(added,JSON.stringify(added)).toMatchObject({ok:true,saved:true});release();
++ const editor=page.locator('bp-overprint');await expect(editor.getByText('AI connected',{exact:true})).toBeVisible({timeout:35000});
++ expect(await editor.locator('overprint-editor').evaluate((el,id)=>el.controller.getDocument().artwork.some(item=>item.id===id),added.id)).toBe(true);
++ await expect(editor.getByText('Saved',{exact:true})).toBeVisible();
++});
++test('a manual edit made during automatic reopening is retained locally',async({page})=>{
++ let releaseConnect,connecting,releaseOpen,opening;
++ const connectGate=new Promise(resolve=>releaseConnect=resolve),connectSeen=new Promise(resolve=>connecting=resolve);
++ const openGate=new Promise(resolve=>releaseOpen=resolve),openSeen=new Promise(resolve=>opening=resolve);
++ let held=false,delaying=false;
++ await page.route('**/overprint?thread=*',async route=>{
++  const input=route.request().postDataJSON();
++  if(input.path===path && input.op==='connect' && !held){held=true;connecting();await connectGate;}
++  else if(input.path===path && input.op==='open' && delaying){delaying=false;opening();await openGate;}
++  try{await route.continue();}catch{}
++ });
++ const before=await tool('overprint_inspect');expect(before.ok,JSON.stringify(before)).toBe(true);
++ await enter(page);await connectSeen;
++ const added=await tool('overprint_add_svg',{expected_revision:before.revision,svg,name:'Concurrent saved flag '+Date.now(),side:'front',x:10,y:20,width:5,height:5});
++ expect(added.ok,JSON.stringify(added)).toBe(true);delaying=true;releaseConnect();await openSeen;
++ const editor=page.locator('bp-overprint');await editor.getByRole('button',{name:'Add layer',exact:true}).click();
++ const manual=await editor.locator('overprint-editor').evaluate(el=>el.controller.getDocument().artwork.filter(item=>item.kind==='layer').at(-1));
++ releaseOpen();await expect(editor.getByText(/Artwork changed in another session/)).toBeVisible();
++ expect(await editor.locator('overprint-editor').evaluate((el,id)=>el.controller.getDocument().artwork.some(item=>item.id===id),manual.id)).toBe(true);
++ const saved=JSON.parse(readFileSync(project+'/test-board.overprint','utf8'));expect(saved.artwork.some(item=>item.id===added.id)).toBe(true);expect(saved.artwork.some(item=>item.id===manual.id)).toBe(false);
++});
+diff --git a/test/overprint/broker.test.cjs b/test/overprint/broker.test.cjs
+index 65193a9..648f80b 100644
+--- a/test/overprint/broker.test.cjs
++++ b/test/overprint/broker.test.cjs
+@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
+ const fs=require('node:fs');
+ const vm=require('node:vm');
+ const source=fs.readFileSync('src/server/effects/overprint.js','utf8');
+-const context={require,Buffer,setTimeout,clearTimeout,Overprint:{handle:'handle',agent:'agent'},io_eff(){},CID(){}};
++const context={require,Buffer,AbortController,process:{once(){}},setTimeout,clearTimeout,Overprint:{handle:'handle',agent:'agent'},io_eff(){},CID(){}};
+ vm.createContext(context);vm.runInContext(source,context);
+ const board='board.kicad_pcb', client='11111111-2222-3333-4444-555555555555';
+ const create=(config={})=>context.bp_overprint_broker({leaseMs:1000,pollMs:30,commandMs:100,...config});
+@@ -120,3 +120,32 @@ test('SVG import can use a reference instead of coordinates without ambiguous in
+   assert.equal((await call(b,'overprint_add_svg',{...args,x:0,y:0})).code,400);
+  }finally{b.close();}
+ });
++
++test('closed-view operations use the background runtime and fence a stale UI on reopening',async()=>{
++ let complete,calls=0;
++ const b=create({currentRevision:async()=> 'next',background:async(root,thread,tool,args,signal)=>{calls++;assert.equal(root,'/tmp/project');return await new Promise(resolve=>complete=resolve);}});
++ try{
++  const pending=call(b);assert.equal(calls,1);
++  assert.equal((await call(b)).ok,false);
++  assert.equal((await http(b,'connect')).ok,false);
++  complete({result:{ok:true,revision:'background:hash:next:0'},revision:'next'});
++  assert.equal((await pending).ok,true);
++  assert.equal((await http(b,'connect',{revision:null})).reopen,true);
++  assert.equal(b.size(),0);
++  assert.equal((await http(b,'connect',{revision:'next'})).ok,true);
++  const live=call(b),{command}=await http(b,'poll');
++  await http(b,'reply',{id:command.id,result:{ok:true,revision:'live'}});
++  assert.equal((await live).revision,'live');assert.equal(calls,1);
++  await http(b,'disconnect');
++  assert.equal((await http(b,'connect',{revision:'old'})).reopen,true);
++  assert.equal((await http(b,'connect',{revision:'next'})).ok,true);
++ }finally{b.close();}
++});
++test('background operations reject invalid input before starting and are aborted on broker close',async()=>{
++ let signal;
++ const b=create({background:async(root,thread,tool,args,s)=>{signal=s;return new Promise((resolve,reject)=>s.addEventListener('abort',()=>reject(new Error('Cancelled'))));}});
++ assert.equal((await call(b,'overprint_add_svg',{expected_revision:'r',svg:'x',name:'Flag',side:'front',width:-1,height:5,x:0,y:0})).ok,false);
++ assert.equal(signal,undefined);
++ const pending=call(b);b.close();assert.equal(signal.aborted,true);assert.equal((await pending).ok,false);
++ assert.equal((await call(b)).ok,false);
++});
+diff --git a/test/overprint/playwright.config.mjs b/test/overprint/playwright.config.mjs
+index f7dffed..eb2c826 100644
+--- a/test/overprint/playwright.config.mjs
++++ b/test/overprint/playwright.config.mjs
+@@ -1,4 +1,4 @@
+ import { defineConfig } from '@playwright/test';
+-export default defineConfig({testDir:'.',testMatch:['editor.spec.mjs','agent.spec.mjs','guides.spec.mjs'],workers:1,timeout:45000,
++export default defineConfig({testDir:'.',testMatch:['editor.spec.mjs','agent.spec.mjs','guides.spec.mjs','background.spec.mjs'],workers:1,timeout:120000,
+   outputDir:'../../build/overprint/test-results',reporter:'list',
+   use:{baseURL:process.env.OVERPRINT_TEST_ORIGIN || 'http://127.0.0.1:40456',viewport:{width:1600,height:1050},trace:'retain-on-failure'}});
+diff --git a/test/overprint/storage.test.cjs b/test/overprint/storage.test.cjs
+index 61e4eaa..707fcb9 100644
+--- a/test/overprint/storage.test.cjs
++++ b/test/overprint/storage.test.cjs
+@@ -5,7 +5,7 @@ const path = require('node:path');
+ const os = require('node:os');
+ const vm = require('node:vm');
+ const source = fs.readFileSync(path.join(__dirname, '../../src/server/effects/overprint.js'), 'utf8');
+-const context = { require, Buffer, Overprint: { handle: "handle" }, io_eff() {}, CID() {} };
++const context = {process:{once(){}}, require, Buffer, Overprint: { handle: "handle" }, io_eff() {}, CID() {} };
+ vm.createContext(context); vm.runInContext(source, context);
+ context.bp_overprint_handle = vm.runInContext("(" + vm.runInContext("bp_overprint_storage_source",context) + ")",context);
+ const fixture = () => {
+diff --git a/tools/browser/src/main.ts b/tools/browser/src/main.ts
+index 24bf6ed..f66a194 100644
+--- a/tools/browser/src/main.ts
++++ b/tools/browser/src/main.ts
+@@ -18,6 +18,13 @@ import { findChromium, installChrome, INSTALL_HINT } from "./chromium.ts";
+ import { decodePng } from "./png.ts";
+ import { RECORDER_SCRIPT } from "./recorder.ts";
+ 
++// The one-shot artwork renderer must exit before the interactive helper starts.
++if (process.argv.includes("--overprint")) {
++  const { runOverprint } = await import("./overprint.ts");
++  await runOverprint();
++  process.exit(process.exitCode ?? 0);
++}
++
+ type Json = Record<string, any>;
+ 
+ const VERSION = "3";
+diff --git a/tools/browser/src/overprint.ts b/tools/browser/src/overprint.ts
+new file mode 100644
+index 0000000..6a60886
+--- /dev/null
++++ b/tools/browser/src/overprint.ts
+@@ -0,0 +1,111 @@
++// One bounded, ephemeral controller request. It never uses the person's browser
++// profile and never downloads a browser or sends board contents off this hub.
++import { chromium } from './playwright.ts';
++import { findChromium } from './chromium.ts';
++import type { Browser } from 'playwright-core';
++
++const MAX_INPUT = 64 * 1024 * 1024;
++const MAX_RUNTIME = 30_000;
++
++export function loopbackOrigin(value: unknown): string {
++  if (typeof value !== 'string') throw new Error('A loopback origin is required.');
++  const url = new URL(value);
++  if (!['http:', 'https:'].includes(url.protocol) || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
++    || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('A loopback origin is required.');
++  return url.origin;
++}
++
++async function readInput(): Promise<any> {
++  const chunks: Buffer[] = [];
++  let size = 0;
++  for await (const chunk of process.stdin) {
++    const bytes = Buffer.from(chunk);
++    size += bytes.length;
++    if (size > MAX_INPUT) throw new Error('Background artwork input exceeds the size limit.');
++    chunks.push(bytes);
++  }
++  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
++}
++
++export async function runOverprint(): Promise<void> {
++  let browser: Browser | undefined;
++  let stopped = false;
++  let launching: Promise<Browser> | undefined;
++  let rejectCancellation: (reason: Error) => void = () => {};
++  const cancellation = new Promise<never>((_, reject) => { rejectCancellation = reject; });
++  const cancel = () => { stopped = true; rejectCancellation(new Error('Background artwork request cancelled.')); };
++  process.on('SIGTERM',cancel);
++  process.on('SIGINT',cancel);
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
++  const timeout = new Promise<never>((_, reject) => {
++    timer = setTimeout(() => reject(new Error('Background artwork request timed out.')), MAX_RUNTIME);
++  });
++  // Closing a browser should be quick; this final bound also covers a stuck
++  // browser transport after the request's normal finally block begins.
++  const hardStop = setTimeout(() => process.exit(1), MAX_RUNTIME + 2000);
++  try {
++    const task = async () => {
++      const input = await readInput();
++      if (stopped) throw new Error('Background artwork request timed out.');
++      const origin = loopbackOrigin(input.origin);
++      if (typeof input.token !== 'string' || !input.token || input.token.length > 4096 || /[\r\n]/.test(input.token)) throw new Error('A valid hub pairing token is required.');
++      if (!Number.isFinite(input.deadline) || input.deadline <= Date.now() || input.deadline > Date.now() + MAX_RUNTIME) throw new Error('A deadline within 30 seconds is required.');
++      if (!input.opened || typeof input.opened.source !== 'string' || typeof input.opened.path !== 'string' || typeof input.opened.sourceHash !== 'string') throw new Error('An opened board is required.');
++      if (!['overprint_inspect','overprint_add_svg','overprint_place','overprint_transform','overprint_remove'].includes(input.tool) || !input.args || typeof input.args !== 'object' || Array.isArray(input.args)) throw new Error('Invalid artwork command.');
++      const executablePath = findChromium();
++      if (!executablePath) throw new Error('Background artwork needs installed Chrome. Install Google Chrome or set BACKPLANE_CHROME.');
++      const expired = new Promise<never>((_, reject) => { deadlineTimer = setTimeout(() => reject(new Error('This artwork command expired. Inspect before retrying.')), Math.max(1,input.deadline-Date.now())); });
++      const execute = async () => {
++        launching = chromium.launch({executablePath,headless:true,handleSIGTERM:false,handleSIGINT:false,timeout:Math.max(1,input.deadline-Date.now())});
++        browser = await launching;
++        if (stopped || Date.now() >= input.deadline) { await browser.close(); throw new Error('This artwork command expired. Inspect before retrying.'); }
++        const context = await browser.newContext({serviceWorkers:'block'});
++        await context.route('**/*', route => {
++          const url = new URL(route.request().url());
++          return url.origin === origin || ['blob:','data:'].includes(url.protocol) ? route.continue() : route.abort();
++        });
++        await context.routeWebSocket('**/*', socket => socket.close());
++        // Bun's Playwright transport cannot parse Set-Cookie responses whose
++        // response URL is a relative path. Pair with native fetch instead.
++        const paired = await fetch(`${origin}/auth/pair`,{method:'POST',headers:{Authorization:`Bearer ${input.token}`},redirect:'manual',signal:AbortSignal.timeout(Math.max(1,input.deadline-Date.now()))});
++        if (!paired.ok) throw new Error(`Background artwork pairing failed (${paired.status}).`);
++        const cookies = paired.headers.getSetCookie().map(header => {
++          const [pair,...attributes] = header.split(';');
++          const split = pair.indexOf('=');
++          if (split < 1) throw new Error('Invalid background pairing cookie.');
++          return {name:pair.slice(0,split).trim(),value:pair.slice(split+1).trim(),url:origin,
++            httpOnly:attributes.some(value=>value.trim().toLowerCase()==='httponly'),
++            secure:attributes.some(value=>value.trim().toLowerCase()==='secure'),sameSite:'Strict' as const};
++        });
++        if (cookies.length) await context.addCookies(cookies);
++        const page = await context.newPage();
++        await page.goto(`${origin}/overprint/background.html`,{waitUntil:'load',timeout:Math.max(1,input.deadline-Date.now())});
++        await page.waitForFunction(() => typeof (window as any).executeOverprintBackground === 'function',undefined,{timeout:Math.max(1,input.deadline-Date.now())});
++        return await page.evaluate(({opened,tool,args,deadline}) => (window as any).executeOverprintBackground({opened,tool,args,deadline}),{opened:input.opened,tool:input.tool,args:input.args,deadline:input.deadline});
++      };
++      return await Promise.race([execute(),expired]);
++    };
++    const result = await Promise.race([task(),timeout,cancellation]);
++    process.stdout.write(JSON.stringify(result)+'\n');
++  } catch (error: any) {
++    process.stdout.write(JSON.stringify({result:{ok:false,error:String(error?.message ?? error).split('\n')[0]}})+'\n');
++    process.exitCode = 1;
++  } finally {
++    stopped = true;
++    clearTimeout(timer);
++    clearTimeout(deadlineTimer);
++    // Own this ephemeral browser's shutdown, including cancellation while
++    // Chromium is still launching. The process-exit fallback is bounded.
++    const cleanupStop = setTimeout(() => process.exit(1),2000);
++    try {
++      const owned = browser ?? await launching?.catch(() => undefined);
++      if (owned) await owned.close().catch(() => {});
++    } finally {
++      clearTimeout(cleanupStop);
++      clearTimeout(hardStop);
++      process.removeListener('SIGTERM',cancel);
++      process.removeListener('SIGINT',cancel);
++    }
++  }
++}
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 8c5591cdb65f866d168b4cbebd0c704f5e04316b Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 22:15:51 +0100
+Subject: [PATCH 16/16] docs(overprint): document background artwork editing
+ and verification
+
+---
+ docs/overprint.md | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/docs/overprint.md b/docs/overprint.md
+index 9be0c11..9a51ddf 100644
+--- a/docs/overprint.md
++++ b/docs/overprint.md
+@@ -65,9 +65,9 @@ The v0.12.3 upstream `PROOF.bend` fails parsing with the pinned Bend 2.0.36 at i
+ 
+ The normal thread MCP connection advertises `overprint_inspect`, `overprint_add_svg`, `overprint_transform`, `overprint_remove` and `overprint_place`. The bundled Overprint skill is loaded for Claude as a local plugin and discovered by the other supported providers through Backplane's normal skill scan. Start a new turn after updating the app so the agent receives the new tool list and skill.
+ 
+-Open the PCB in **Overprint** in the same thread, wait for **AI connected**, then ask: “Add a 12 mm Swiss flag near the centre of this board.” The agent inspects the document and calls the SVG tool. Edits appear live, share Undo and save into the existing sidecar. Bounds use absolute board millimetres, x/y at the graphic's upper-left, rotation in degrees. The skill gives a Swiss flag construction and distinguishes graphic colours from physical fabrication capability.
++Ask in the project thread, whether or not the Overprint tab is open: “Add a 12 mm Swiss flag near the centre of this board.” The agent inspects the document and calls the SVG tool. Edits save into the existing sidecar. An already connected editor receives them live with Undo; otherwise a disposable local background editor loads and saves the document. Bounds use absolute board millimetres, x/y at the graphic's upper-left, rotation in degrees. The skill gives a Swiss flag construction and distinguishes graphic colours from physical fabrication capability.
+ 
+-The renderer leases one thread/PCB connection at a time. A second window reports that another editor owns the connection; close the first Overprint tab to transfer it. Closing the editor cancels its lease. No headless file-writing fallback is provided. Mutations require the latest revision token, validate SVG/geometry and respect locked/native artwork. Timeouts are not automatically retried: inspect first, because an edit may already have applied. An `applied:true` save error means the edit remains visible locally but is not confirmed saved.
++A visible renderer leases one thread/PCB connection at a time. A second window reports that another editor owns the connection; close the first Overprint tab to transfer it. Closing the editor cancels its lease. Without a live connection, the bundled browser helper runs the same SDK validation and controller operations in an ephemeral Chrome context. It does not download a browser or send board data off the hub. Installed Chrome (or BACKPLANE_CHROME) and an up-to-date backplane-browser helper are required. Mutations require the latest revision token, validate SVG/geometry and respect locked/native artwork. Timeouts are not automatically retried: inspect first, because an edit may already have applied. An `applied:true` save error means the edit remains visible locally but is not confirmed saved.
+ 
+ Additional isolated development checks:
+ 
+@@ -96,3 +96,13 @@ The grid browser workflow verifies front/back correspondence, reference-based SV
+ ## Host appearance
+ 
+ The embedded editor inherits Backplane's live light/dark palette and font through the SDK theme tokens. Square controls, compact toolbar buttons, a docked inspector and the file header use Backplane's visual conventions. The optional SDK radius token and inspector parts keep these choices in this integration; standalone Overprint retains its own appearance. Artwork colours and saved document geometry are independent of the interface theme.
++
++## Closed-tab editing
++
++Agents must call the artwork tools directly instead of asking the person to open a tab. Background operations are bounded to four concurrent documents, one operation per thread/PCB, and 30 seconds each. They read through the existing safe storage worker, use the real browser importer and SDK validation, and CAS-save against both source and sidecar hashes. Native PCB files stay read only. A stale revision never authorizes overwriting a saved change. Background sessions are disposable, so they do not retain Undo history across requests.
++
++Fresh live connections compare their loaded sidecar revision with disk. A clean view automatically reopens newer saved artwork before connecting. If the person edits while reopening, a guarded restore cancels and keeps their local changes; the normal save conflict protects the newer disk copy. Hub shutdown aborts owned jobs, and the helper closes its own Chrome process tree. Timeouts require reinspection before retrying.
++
++The closed-tab tests cover real MCP additions, invalid SVG and stale revisions, opening during a background edit, automatic reloading, and a manual edit during that reload. The helper also passed SIGTERM/SIGINT cleanup checks with an active Chrome request.
++
++The original closed-tab request was also completed through a real configured agent chat on a private 555 timer board. It saved one 5 × 5 mm Swiss flag at the bottom-left; a fresh viewer reopened it and verified the native PCB hash was unchanged. Eight Backplane browser workflows and 19 storage/broker tests passed. Hub shutdown was separately checked for SIGTERM and SIGINT.
 -- 
 2.50.1 (Apple Git-155)
 
