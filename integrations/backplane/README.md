@@ -40,3 +40,7 @@ A single cell chooses a centre. A range or named region additionally requires th
 ## Backplane appearance
 
 The integration maps the SDK palette and font to Backplane's live theme variables, with square controls, a compact toolbar and a docked inspector. Light and dark modes were checked on the real-board copy, including computed theme/font styles and saved artwork reopening. These are host-level choices; standalone Overprint keeps its existing appearance.
+
+## Printed colour and surface preview
+
+Board properties now separate printed colour (over white solder mask) from the local **3D surface finish** selector. **Matte black** selects neutral black and a matte preview; the earlier green-black colour is retained. Matte/gloss is illustrative view state and never selects a manufacturing finish or changes saved artwork by itself. The updated SDK passed 38 browser tests, including isolated finish state and a visible 3D material change without a document change.
