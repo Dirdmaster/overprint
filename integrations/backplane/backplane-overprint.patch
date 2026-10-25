@@ -1,0 +1,1069 @@
+From 915d55247788f0a54a4311f56f03ec53976e27e2 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 13:48:50 +0100
+Subject: [PATCH 1/5] feat(overprint): add authenticated board and artwork
+ storage
+
+---
+ src/server/effects/overprint.js | 94 +++++++++++++++++++++++++++++++++
+ src/server/overprint.bend       |  6 +++
+ src/server/server.bend          | 24 ++++++++-
+ test/overprint/storage.test.cjs | 53 +++++++++++++++++++
+ 4 files changed, 175 insertions(+), 2 deletions(-)
+ create mode 100644 src/server/effects/overprint.js
+ create mode 100644 src/server/overprint.bend
+ create mode 100644 test/overprint/storage.test.cjs
+
+diff --git a/src/server/effects/overprint.js b/src/server/effects/overprint.js
+new file mode 100644
+index 0000000..01fbb8f
+--- /dev/null
++++ b/src/server/effects/overprint.js
+@@ -0,0 +1,94 @@
++// All paths are relative to the authenticated thread's own folder. No PCB writes.
++function bp_overprint_handle(root, body) {
++  const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
++  const cap = 20 * 1024 * 1024;
++  const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
++  const fail = (message, code = 400) => { throw Object.assign(new Error(message), { code }); };
++  try {
++    if (!root || !path.isAbsolute(root)) fail('Select a local project thread.', 403);
++    root = fs.realpathSync(root);
++    if (Buffer.byteLength(body) > cap) fail('Artwork documents are limited to 20 MB.', 413);
++    const input = JSON.parse(body);
++    const safePath = (relative, missing = false) => {
++      if (typeof relative !== 'string' || !relative || path.isAbsolute(relative) || /[\\\x00-\x1f]/.test(relative)) fail('Invalid board path.', 403);
++      const parts = relative.split('/');
++      if (parts.some(p => !p || p.startsWith('.'))) fail('Invalid board path.', 403);
++      let current = root;
++      for (let i = 0; i < parts.length; i++) {
++        current = path.join(current, parts[i]);
++        try { if (fs.lstatSync(current).isSymbolicLink()) fail('Symbolic links are not opened by Overprint.', 403); }
++        catch (e) { if (!(missing && i === parts.length - 1 && e.code === 'ENOENT')) throw e; }
++      }
++      return current;
++    };
++    const boundedRead = (file, limit) => {
++      const stat = fs.statSync(file);
++      if (!stat.isFile() || stat.size > limit) fail('This file exceeds the supported size.', 413);
++      const bytes = fs.readFileSync(file);
++      if (bytes.length > limit) fail('This file exceeds the supported size.', 413);
++      return bytes;
++    };
++    if (input.op === 'list') {
++      const boards = [];
++      let visited = 0;
++      const walk = (dir, prefix, depth) => {
++        if (depth > 8 || visited > 10000) return;
++        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
++          if (++visited > 10000) break;
++          if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build', 'target'].includes(entry.name) || entry.isSymbolicLink()) continue;
++          const rel = prefix + entry.name;
++          if (entry.isDirectory()) walk(path.join(dir, entry.name), rel + '/', depth + 1);
++          else if (entry.isFile() && entry.name.endsWith('.kicad_pcb')) boards.push(rel);
++        }
++      };
++      walk(root, '', 0);
++      return JSON.stringify({ ok: true, boards: boards.sort(), truncated: visited > 10000 });
++    }
++    if (!['open', 'save'].includes(input.op)) fail('Unknown Overprint operation.');
++    if (typeof input.path !== 'string' || !input.path.endsWith('.kicad_pcb')) fail('Choose a KiCad PCB.');
++    const pcb = safePath(input.path);
++    const source = boundedRead(pcb, 25 * 1024 * 1024);
++    const sourceHash = digest(source);
++    const relative = input.path.replace(/\.kicad_pcb$/, '.overprint');
++    const file = safePath(relative, true);
++    const readSaved = () => {
++      try { return boundedRead(file, cap); }
++      catch (e) { if (e.code === 'ENOENT') return null; throw e; }
++    };
++    if (input.op === 'open') {
++      const saved = readSaved();
++      return JSON.stringify({ ok: true, path: input.path, file: relative, source: source.toString('utf8'), sourceHash,
++        revision: saved ? digest(saved) : null, document: saved ? JSON.parse(saved.toString('utf8')) : null });
++    }
++    if (input.sourceHash !== sourceHash) fail('The PCB changed. Refresh the board before saving.', 409);
++    const doc = input.document;
++    if (!doc || doc.version !== 1 || !doc.board || !Array.isArray(doc.artwork) || !['front', 'back'].includes(doc.side)) fail('Invalid Overprint document.');
++    const bytes = Buffer.from(JSON.stringify(doc));
++    if (bytes.length > cap) fail('Artwork documents are limited to 20 MB.', 413);
++    const lock = file + '.lock';
++    try { fs.mkdirSync(lock); } catch (e) { if (e.code === 'EEXIST') fail('Another save is in progress. Retry shortly.', 409); throw e; }
++    let temporary;
++    try {
++      // Recheck the board and sidecar while holding the exclusive sidecar lock.
++      if (digest(boundedRead(pcb, 25 * 1024 * 1024)) !== input.sourceHash) fail('The PCB changed. Refresh before saving.', 409);
++      const previous = readSaved();
++      if ((previous ? digest(previous) : null) !== input.revision) fail('Artwork changed in another session. Download your edits before reopening.', 409);
++      temporary = file + '.tmp-' + crypto.randomUUID();
++      const fd = fs.openSync(temporary, 'wx', 0o600);
++      try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
++      // Do not replace a symlink introduced after the initial validation.
++      safePath(relative, true);
++      fs.renameSync(temporary, file); temporary = null;
++      const directory = fs.openSync(path.dirname(file), 'r');
++      try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
++      return JSON.stringify({ ok: true, revision: digest(bytes), file: relative });
++    } finally {
++      if (temporary) fs.unlinkSync(temporary);
++      fs.rmdirSync(lock);
++    }
++  } catch (error) {
++    return JSON.stringify({ ok: false, code: Number.isInteger(error.code) ? error.code : 400,
++      error: error.code === 'ENOENT' ? 'The board or artwork file is missing.' : error.message });
++  }
++}
++io_eff(CID(Overprint.handle), bp_overprint_handle);
+diff --git a/src/server/overprint.bend b/src/server/overprint.bend
+new file mode 100644
+index 0000000..665595d
+--- /dev/null
++++ b/src/server/overprint.bend
+@@ -0,0 +1,6 @@
++import Base
++
++# Board bytes and portable artwork documents stay outside the event log.
++# The caller resolves the authenticated thread's root before entering IO.
++def Overprint.handle(root: String, body: String) -> IO(String):
++  import "./effects/overprint.js"
+diff --git a/src/server/server.bend b/src/server/server.bend
+index 7fda193..a773844 100644
+--- a/src/server/server.bend
++++ b/src/server/server.bend
+@@ -1,4 +1,5 @@
+ import Base
++import ./overprint.bend as OPR
+ import ../core/signal.bend as SGR
+ import ./mailcontext.bend as MCTX
+ import ./telemetry.bend as TI
+@@ -13368,7 +13369,7 @@ def Conn.bot.kind.k(+post: Bool, +get: Bool, +r: String) -> Nat:
+ def Conn.bot.kind(req: W.Request) -> Nat:
+   match req:
+     case W.Request{+m, +p, _}:
+-      Conn.bot.kind.k(String.eq(m, "POST"), String.eq(m, "GET"), W.Http.route(p))
++      Bool.pick(Nat, Bool.and(String.eq(m, "POST"), String.eq(W.Http.route(p), "/overprint")), 14n, Conn.bot.kind.k(String.eq(m, "POST"), String.eq(m, "GET"), W.Http.route(p)))
+ 
+ # /bots/<id>/screen.jpg: the id ("" when it is not a plain id)
+ def Conn.bot.shot_id(+r: String) -> String:
+@@ -13385,6 +13386,20 @@ def Hub.bot.tshot(h: Hub, +arg: String, +reply: Chan(List<&2, U32>)) -> IO(Hub):
+         IO.spawn(Unit, Bot.tshot(Cfg.home(cfg), arg, reply))
+         return Hub{st, f, ls, cl, as, inbox, cfg, note}
+ 
++# The root is resolved from authenticated thread state; callers cannot supply it.
++def Overprint.reply(+reply: Chan(List<&2, U32>), +text: String) -> IO(Unit):
++  Bot.answer(reply, W.Http.response.c("200 OK", "application/json", U.Utf8.encode(text), "no-store", ""))
++
++def Overprint.job(root: String, body: String, +reply: Chan(List<&2, U32>)) -> IO(Unit):
++  IO.bind(String, Unit, OPR.Overprint.handle(root, body), text => Overprint.reply(reply, text))
++
++def Hub.overprint(h: Hub, +arg: String, body: String, +reply: Chan(List<&2, U32>)) -> IO(Hub):
++  match h:
++    case Hub{+st, f, ls, cl, as, inbox, +cfg, note}:
++      do IO<Hub>:
++        IO.spawn(Unit, Overprint.job(RVW.Rview.root(Cfg.home(cfg), st, AT.Att.unpct(W.Http.param(arg, "thread")), ""), body, reply))
++        return Hub{st, f, ls, cl, as, inbox, cfg, note}
++
+ def Hub.bot_http.page(i: Nat, h: Hub, +kind: String, +arg: String, +peer: String, +ts: String, +sig: String, +gh: String, +dl: String, +body: String,
+     +ct: String, +raw: List<&2, U32>,
+     +reply: Chan(List<&2, U32>), +now: Nat) -> IO(Hub):
+@@ -13397,12 +13412,14 @@ def Hub.bot_http.page(i: Nat, h: Hub, +kind: String, +arg: String, +peer: String
+       Hub.bot.view(h, arg, reply)
+     case 3n:
+       Hub.bot.tshot(h, arg, reply)
++    case 4n:
++      Hub.overprint(h, arg, body, reply)
+     case _:
+       Hub.bot_http.job(h, kind, arg, peer, ts, sig, gh, dl, body, ct, raw, reply, now)
+ 
+ def Hub.bot_http(h: Hub, +kind: String, +arg: String, +peer: String, +ts: String, +sig: String, +gh: String, +dl: String, +body: String,
+     +ct: String, +raw: List<&2, U32>, +reply: Chan(List<&2, U32>), +now: Nat) -> IO(Hub):
+-  Hub.bot_http.page(C.Codec.pos(["page", "pair", "view", "tshot"], kind), h, kind, arg, peer, ts, sig, gh, dl, body, ct, raw, reply, now)
++  Hub.bot_http.page(C.Codec.pos(["page", "pair", "view", "tshot", "overprint"], kind), h, kind, arg, peer, ts, sig, gh, dl, body, ct, raw, reply, now)
+ 
+ # /bots/<id>/space.html: the id ("" when it is not a plain id)
+ # (a plain id, or a mirrored bot's "<link>~<id>" of two plain ids)
+@@ -13623,6 +13640,9 @@ def Conn.route.bot(k: Nat, s: Socket, +req: W.Request, rest: List<&2, U32>, +web
+       Conn.bot.own(Conn.allowed(trusted, hs, p, token), s, BotReq{"view", p, "", "", "", "", ""}, inbox)
+     case 13n W.Request{_, +p, +hs}:
+       Conn.bot.own(Conn.allowed(trusted, hs, p, token), s, BotReq{"tshot", p, "", "", "", "", ""}, inbox)
++    case 14n W.Request{_, +p, +hs}:
++      Conn.bot.signed.k(Bool.and(Conn.allowed(trusted, hs, p, token), String.starts_with(W.Http.header_of(hs, "content-type"), "application/json")), Nat.is_gt(Conn.bot.len(hs), 20971520n),
++        s, rest, Conn.bot.len(hs), BotReq{"overprint", p, "", "", "", "", ""}, "application/json", inbox)
+     case _ _:
+       Conn.route.att(Conn.is_att(req), s, req, rest, web, id, inbox, trusted, token)
+ 
+diff --git a/test/overprint/storage.test.cjs b/test/overprint/storage.test.cjs
+new file mode 100644
+index 0000000..cf7e582
+--- /dev/null
++++ b/test/overprint/storage.test.cjs
+@@ -0,0 +1,53 @@
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const os = require('node:os');
++const vm = require('node:vm');
++const source = fs.readFileSync(path.join(__dirname, '../../src/server/effects/overprint.js'), 'utf8');
++const context = { require, Buffer, Overprint: { handle: "handle" }, io_eff() {}, CID() {} };
++vm.createContext(context); vm.runInContext(source, context);
++const fixture = () => {
++  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-overprint-'));
++  fs.writeFileSync(path.join(root, 'board.kicad_pcb'), '(kicad_pcb (version 20260206))');
++  const call = input => JSON.parse(context.bp_overprint_handle(root, JSON.stringify(input)));
++  return { root, call, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
++};
++const document = { version: 1, board: { bounds: { x: 0, y: 0, width: 20, height: 20 } }, artwork: [], side: 'front' };
++test('save/reopen preserves the portable document and never changes the PCB', () => {
++  const f = fixture(); try {
++    const opened = f.call({ op: 'open', path: 'board.kicad_pcb' });
++    assert.equal(opened.revision, null);
++    const saved = f.call({ op: 'save', path: opened.path, sourceHash: opened.sourceHash, revision: null, document });
++    assert.equal(saved.ok, true, saved.error);
++    const again = f.call({ op: 'open', path: opened.path });
++    assert.deepEqual(again.document, document); assert.equal(again.revision, saved.revision);
++    assert.equal(again.sourceHash, opened.sourceHash);
++  } finally { f.cleanup(); }
++});
++test('rejects stale saves and changed boards without replacing saved artwork', () => {
++  const f = fixture(); try {
++    const opened = f.call({ op: 'open', path: 'board.kicad_pcb' });
++    const request = { op: 'save', path: opened.path, sourceHash: opened.sourceHash, revision: null, document };
++    assert.equal(f.call(request).ok, true);
++    assert.equal(f.call(request).code, 409);
++    fs.appendFileSync(path.join(f.root, opened.path), '\n');
++    assert.equal(f.call({ ...request, revision: f.call({ op:'open', path: opened.path }).revision }).code, 409);
++    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.root, 'board.overprint'))), document);
++  } finally { f.cleanup(); }
++});
++test('rejects traversal, hidden paths, symlinks and unsupported file types', () => {
++  const f = fixture(); try {
++    for (const p of ['../board.kicad_pcb', '/etc/board.kicad_pcb', '.git/board.kicad_pcb', 'board.txt']) assert.equal(f.call({ op:'open', path:p }).ok, false);
++    fs.symlinkSync(path.join(f.root, 'board.kicad_pcb'), path.join(f.root, 'link.kicad_pcb'));
++    assert.equal(f.call({ op:'open', path:'link.kicad_pcb' }).code, 403);
++    fs.symlinkSync('/etc/passwd', path.join(f.root, 'board.overprint'));
++    assert.equal(f.call({ op:'open', path:'board.kicad_pcb' }).code, 403);
++  } finally { f.cleanup(); }
++});
++test('lists nested boards and excludes dependencies and hidden directories', () => {
++  const f = fixture(); try {
++    for (const dir of ['hw', '.private', 'node_modules']) { fs.mkdirSync(path.join(f.root, dir)); fs.writeFileSync(path.join(f.root, dir, 'second.kicad_pcb'), 'test'); }
++    assert.deepEqual(f.call({op:'list'}).boards, ['board.kicad_pcb', 'hw/second.kicad_pcb']);
++  } finally { f.cleanup(); }
++});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 168d51ac16159cac81911c4bbfe39cbe70b21edd Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 13:54:19 +0100
+Subject: [PATCH 2/5] fix(overprint): require pairing for artwork file
+ operations
+
+---
+ src/core/auth.bend     | 5 +++++
+ src/server/server.bend | 2 +-
+ test/auth_test.bend    | 3 +++
+ 3 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/auth.bend b/src/core/auth.bend
+index 27148fc..d4ebdbd 100644
+--- a/src/core/auth.bend
++++ b/src/core/auth.bend
+@@ -127,3 +127,8 @@ def Auth.cache_request(+method: String, +hs: List<&2, H.Header>, +token: String)
+   Bool.and(String.eq(method, "GET"), Bool.and(Auth.browser(hs), Bool.and(Bool.not(String.is_empty(token)),
+     Bool.or(Auth.same(H.Http.header_of(hs, "authorization"), "Bearer " ++ token),
+       Auth.cookie.go(String.split(H.Http.header_of(hs, "cookie"), ';'), token)))))
++
++# Artwork files may be written only by paired clients, including on loopback.
++# Do not inherit the temporary legacy localhost exemption for this new API.
++def Auth.overprint(+hs: List<&2, H.Header>, +token: String) -> Bool:
++  Bool.and(Auth.browser(hs), Bool.and(Bool.not(String.is_empty(token)), Auth.credential(hs, "/overprint", token)))
+diff --git a/src/server/server.bend b/src/server/server.bend
+index a773844..dc1d95c 100644
+--- a/src/server/server.bend
++++ b/src/server/server.bend
+@@ -13641,7 +13641,7 @@ def Conn.route.bot(k: Nat, s: Socket, +req: W.Request, rest: List<&2, U32>, +web
+     case 13n W.Request{_, +p, +hs}:
+       Conn.bot.own(Conn.allowed(trusted, hs, p, token), s, BotReq{"tshot", p, "", "", "", "", ""}, inbox)
+     case 14n W.Request{_, +p, +hs}:
+-      Conn.bot.signed.k(Bool.and(Conn.allowed(trusted, hs, p, token), String.starts_with(W.Http.header_of(hs, "content-type"), "application/json")), Nat.is_gt(Conn.bot.len(hs), 20971520n),
++      Conn.bot.signed.k(Bool.and(AUTH.Auth.overprint(hs, token), String.starts_with(W.Http.header_of(hs, "content-type"), "application/json")), Nat.is_gt(Conn.bot.len(hs), 20971520n),
+         s, rest, Conn.bot.len(hs), BotReq{"overprint", p, "", "", "", "", ""}, "application/json", inbox)
+     case _ _:
+       Conn.route.att(Conn.is_att(req), s, req, rest, web, id, inbox, trusted, token)
+diff --git a/test/auth_test.bend b/test/auth_test.bend
+index eaa1a7b..4e350d3 100644
+--- a/test/auth_test.bend
++++ b/test/auth_test.bend
+@@ -70,3 +70,6 @@ def main() -> IO(Unit):
+     C.Check.str("Google gate refuses rebound Host", yes(A.Auth.oauth(True{}, oauth("foreign.invalid", "", "navigate", "document", ""), "GET", "/oauth/google", "secret")), "no")
+     C.Check.str("Google gate refuses proxy identity", yes(A.Auth.oauth(True{}, oauth("127.0.0.1:3787", "", "navigate", "document", "person"), "GET", "/oauth/google", "secret")), "no")
+     C.Check.str("Google gate requires loopback connection", yes(A.Auth.oauth(False{}, oauth("127.0.0.1:3787", "", "navigate", "document", ""), "GET", "/oauth/google", "secret")), "no")
++    C.Check.str("Overprint rejects unpaired loopback", yes(A.Auth.overprint(hs("http://127.0.0.1:3801", "127.0.0.1:3801", ""), "secret")), "no")
++    C.Check.str("Overprint accepts paired browser", yes(A.Auth.overprint(hs("http://127.0.0.1:3801", "127.0.0.1:3801", "bp_token=secret"), "secret")), "yes")
++    C.Check.str("Overprint rejects foreign origin", yes(A.Auth.overprint(hs("https://evil.example", "127.0.0.1:3801", "bp_token=secret"), "secret")), "no")
+-- 
+2.50.1 (Apple Git-155)
+
+
+From f7ebf4d3441ccd6e0c6bd662eff860588a3c8232 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 16:08:18 +0100
+Subject: [PATCH 3/5] fix(overprint): move filesystem work off the hub thread
+
+---
+ src/server/effects/overprint.js | 39 +++++++++++++++++++++++++++++++--
+ test/overprint/storage.test.cjs | 16 ++++++++++++++
+ 2 files changed, 53 insertions(+), 2 deletions(-)
+
+diff --git a/src/server/effects/overprint.js b/src/server/effects/overprint.js
+index 01fbb8f..30c6396 100644
+--- a/src/server/effects/overprint.js
++++ b/src/server/effects/overprint.js
+@@ -1,5 +1,7 @@
+ // All paths are relative to the authenticated thread's own folder. No PCB writes.
+-function bp_overprint_handle(root, body) {
++// Trusted storage implementation is a literal so compiled executables do not
++// depend on Function.toString retaining their source. Never accept code from clients.
++const bp_overprint_storage_source = String.raw`function bp_overprint_handle(root, body) {
+   const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+   const cap = 20 * 1024 * 1024;
+   const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+@@ -90,5 +92,38 @@ function bp_overprint_handle(root, body) {
+     return JSON.stringify({ ok: false, code: Number.isInteger(error.code) ? error.code : 400,
+       error: error.code === 'ENOENT' ? 'The board or artwork file is missing.' : error.message });
+   }
++}`;
++// A single worker serializes storage operations without blocking hub sockets.
++let bp_overprint_worker = null;
++let bp_overprint_sequence = 0;
++const bp_overprint_pending = new Map();
++function bp_overprint_dispatch(root, body) {
++  if (bp_overprint_pending.size >= 8) return Promise.resolve(JSON.stringify({ok:false,code:503,error:'Overprint storage is busy. Retry shortly.'}));
++  if (!bp_overprint_worker) {
++    const { Worker } = require('node:worker_threads');
++    const code = "const {parentPort}=require('node:worker_threads');const handle=(" + bp_overprint_storage_source + ");parentPort.on('message',({id,root,body})=>parentPort.postMessage({id,result:handle(root,body)}));";
++    bp_overprint_worker = new Worker(code,{eval:true});
++    bp_overprint_worker.unref();
++    const worker = bp_overprint_worker;
++    bp_overprint_worker.on('message',({id,result})=>{
++      const resolve = bp_overprint_pending.get(id);
++      bp_overprint_pending.delete(id); if(resolve) resolve(result);
++      if (!bp_overprint_pending.size) bp_overprint_worker?.unref();
++    });
++    const failed = () => {
++      if (bp_overprint_worker !== worker) return;
++      for (const resolve of bp_overprint_pending.values()) resolve(JSON.stringify({ok:false,code:503,error:'Overprint storage stopped. Retry the operation.'}));
++      bp_overprint_pending.clear(); bp_overprint_worker = null;
++    };
++    bp_overprint_worker.on('error',failed); bp_overprint_worker.on('exit',failed);
++  }
++  const id = ++bp_overprint_sequence;
++  return new Promise(resolve=>{
++    bp_overprint_pending.set(id,resolve); bp_overprint_worker.ref();
++    bp_overprint_worker.postMessage({id,root,body});
++  });
++}
++function bp_overprint_run(root,body,k) {
++  return io_park_promise(bp_overprint_dispatch(root,body),k,result=>result);
+ }
+-io_eff(CID(Overprint.handle), bp_overprint_handle);
++io_eff(CID(Overprint.handle), bp_overprint_run);
+diff --git a/test/overprint/storage.test.cjs b/test/overprint/storage.test.cjs
+index cf7e582..61e4eaa 100644
+--- a/test/overprint/storage.test.cjs
++++ b/test/overprint/storage.test.cjs
+@@ -7,6 +7,7 @@ const vm = require('node:vm');
+ const source = fs.readFileSync(path.join(__dirname, '../../src/server/effects/overprint.js'), 'utf8');
+ const context = { require, Buffer, Overprint: { handle: "handle" }, io_eff() {}, CID() {} };
+ vm.createContext(context); vm.runInContext(source, context);
++context.bp_overprint_handle = vm.runInContext("(" + vm.runInContext("bp_overprint_storage_source",context) + ")",context);
+ const fixture = () => {
+   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-overprint-'));
+   fs.writeFileSync(path.join(root, 'board.kicad_pcb'), '(kicad_pcb (version 20260206))');
+@@ -51,3 +52,18 @@ test('lists nested boards and excludes dependencies and hidden directories', ()
+     assert.deepEqual(f.call({op:'list'}).boards, ['board.kicad_pcb', 'hw/second.kicad_pcb']);
+   } finally { f.cleanup(); }
+ });
++
++test('worker-backed storage follows the same read/save protocol', async () => {
++  const f = fixture(); try {
++    const result = JSON.parse(await context.bp_overprint_dispatch(f.root, JSON.stringify({op:'list'})));
++    assert.deepEqual(result.boards, ['board.kicad_pcb']);
++  } finally { f.cleanup(); }
++});
++
++test('worker code is static and independent of function source retention', async () => {
++  assert.ok(!source.includes('toString()'));
++  const f=fixture();try {
++    const result=JSON.parse(await context.bp_overprint_dispatch(f.root,JSON.stringify({op:'open',path:'board.kicad_pcb'})));
++    assert.equal(result.ok,true,result.error);assert.ok(result.sourceHash);
++  } finally {f.cleanup();}
++});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From e1fb5f3c06d819cd753be98d6299238bb8c07428 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 16:08:38 +0100
+Subject: [PATCH 4/5] feat(overprint): embed the artwork editor in the
+ workspace
+
+---
+ scripts/build-overprint.mjs          |  17 +++
+ scripts/build.sh                     |   1 +
+ scripts/dev.sh                       |   3 +
+ src/core/client.bend                 |   2 +-
+ src/web/host.js                      |   2 +
+ src/web/overprint-session.js         | 196 +++++++++++++++++++++++++++
+ src/web/overprint.js                 |   9 ++
+ src/web/style.css                    |   4 +
+ src/web/view.bend                    |  11 +-
+ src/web/workspace.bend               |   2 +-
+ test/overprint/artwork.svg           |   1 +
+ test/overprint/editor.spec.mjs       |  84 ++++++++++++
+ test/overprint/playwright.config.mjs |   4 +
+ test/overprint/service.test.ts       |  35 +++++
+ 14 files changed, 368 insertions(+), 3 deletions(-)
+ create mode 100644 scripts/build-overprint.mjs
+ create mode 100644 src/web/overprint-session.js
+ create mode 100644 src/web/overprint.js
+ create mode 100644 test/overprint/artwork.svg
+ create mode 100644 test/overprint/editor.spec.mjs
+ create mode 100644 test/overprint/playwright.config.mjs
+ create mode 100644 test/overprint/service.test.ts
+
+diff --git a/scripts/build-overprint.mjs b/scripts/build-overprint.mjs
+new file mode 100644
+index 0000000..04a0b0e
+--- /dev/null
++++ b/scripts/build-overprint.mjs
+@@ -0,0 +1,17 @@
++#!/usr/bin/env node
++// Resolve the reviewed local editor package, bundle its Vue peer, and copy
++// optional model-converter assets. No runtime CDN or hosted editor dependency.
++import { resolve, dirname, join } from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++import { existsSync, mkdirSync, cpSync, copyFileSync } from 'node:fs';
++const root = resolve(dirname(fileURLToPath(import.meta.url)),'..');
++const source = process.env.OVERPRINT_SOURCE;
++if (!source || !existsSync(join(source,'packages/editor/dist/editor.js'))) throw new Error('Set OVERPRINT_SOURCE to a built Overprint source checkout.');
++const output = resolve(process.argv[2] || join(root,'build/overprint/web'));
++const { build } = await import(pathToFileURL(join(source,'node_modules/vite/dist/node/index.js')).href);
++await build({configFile:false,root,resolve:{alias:{'@overprint/editor':join(source,'packages/editor/dist/editor.js'),vue:join(source,'node_modules/vue/dist/vue.runtime.esm-bundler.js')}},
++  define:{'process.env.NODE_ENV':JSON.stringify('production'),__VUE_OPTIONS_API__:true,__VUE_PROD_DEVTOOLS__:false,__VUE_PROD_HYDRATION_MISMATCH_DETAILS__:false},
++  build:{emptyOutDir:false,outDir:join(output,'overprint'),lib:{entry:join(root,'src/web/overprint-session.js'),formats:['es'],fileName:()=> 'editor-bundle.js'}}});
++cpSync(join(source,'apps/web/public/model-converter'),join(output,'model-converter'),{recursive:true});
++mkdirSync(join(output,'overprint'),{recursive:true});
++for(const name of ['LICENSE','THIRD_PARTY_NOTICES.txt']) copyFileSync(join(source,'packages/editor',name),join(output,'overprint',name));
+diff --git a/scripts/build.sh b/scripts/build.sh
+index 1e4490b..99f058d 100755
+--- a/scripts/build.sh
++++ b/scripts/build.sh
+@@ -34,6 +34,7 @@ mkdir -p dist build
+   python3 scripts/js-unmarshal.py ../core/client.Ui dist/web/chunk-*.js
+   python3 scripts/js-native.py dist/web/chunk-*.js
+   cp src/web/sw.js dist/web/sw.js
++  node scripts/build-overprint.mjs dist/web
+   # precompressed copies: the server sends these to browsers that take gzip
+   for f in dist/web/*.js dist/web/*.css dist/web/*.html; do gzip -9 -k -n -f "$f"; done
+ ) > build/web-dist.log 2>&1 &
+diff --git a/scripts/dev.sh b/scripts/dev.sh
+index bdea259..0d49758 100755
+--- a/scripts/dev.sh
++++ b/scripts/dev.sh
+@@ -71,6 +71,7 @@ build_web() {
+   python3 scripts/js-unmarshal.py ../core/client.Ui "$dev"/web.new/chunk-*.js
+   python3 scripts/js-native.py "$dev"/web.new/chunk-*.js
+   cp src/web/sw.js "$dev/web.new/sw.js"
++  node scripts/build-overprint.mjs "$dev/web.new"
+   for f in "$dev"/web.new/*.js "$dev"/web.new/*.css "$dev"/web.new/*.html; do gzip -9 -k -n -f "$f"; done
+   rm -rf "$dev/web" && mv "$dev/web.new" "$dev/web"
+ }
+@@ -151,6 +152,7 @@ stamp() {
+ build_web_dist() {
+   wcache=${BACKPLANE_WEB_CACHE-${XDG_CACHE_HOME:-$HOME/.cache}/backplane-bend/web}
+   [ "$wcache" = 0 ] && wcache=""
++  [ -z "${OVERPRINT_SOURCE:-}" ] || wcache=""
+   wkey=""
+   [ -n "$wcache" ] && wkey=$(scripts/web-key.sh 2>/dev/null || true)
+   if [ -n "$wkey" ] && [ -f "$wcache/$wkey.tar" ] && mkdir -p dist/web && tar -xf "$wcache/$wkey.tar" -C dist/web; then
+@@ -165,6 +167,7 @@ build_web_dist() {
+   python3 scripts/js-unmarshal.py ../core/client.Ui dist/web/chunk-*.js
+   python3 scripts/js-native.py dist/web/chunk-*.js
+   cp src/web/sw.js dist/web/sw.js
++  node scripts/build-overprint.mjs dist/web
+   for f in dist/web/*.js dist/web/*.css dist/web/*.html; do gzip -9 -k -n -f "$f"; done
+   # kept only if nothing it read changed while it was built
+   if [ -n "$wkey" ] && [ "$(scripts/web-key.sh 2>/dev/null || true)" = "$wkey" ]; then
+diff --git a/src/core/client.bend b/src/core/client.bend
+index aa46d59..a4969a1 100644
+--- a/src/core/client.bend
++++ b/src/core/client.bend
+@@ -5861,7 +5861,7 @@ def Bd.cur(fs: List<&2, String>, +path: String) -> String:
+       Bool.pick(String, Bd.on(path, f), f, Bd.cur(t, path))
+ 
+ def Bd.keep.k(+cur: String, +kind: String, +root: String) -> String:
+-  Bool.pick(String, Bool.and(Bool.not(String.is_empty(cur)), Bool.or(String.eq(kind, "board"), Bool.or(String.eq(kind, "schematic"), String.eq(kind, "3d")))),
++  Bool.pick(String, Bool.and(Bool.not(String.is_empty(cur)), Bool.or(String.eq(kind, "overprint"), Bool.or(String.eq(kind, "board"), Bool.or(String.eq(kind, "schematic"), String.eq(kind, "3d"))))),
+     FM.Fm.abs(root, Bd.path(kind, cur)), "")
+ 
+ def Bd.keep(+u: Ui, +kind: String, +path: String) -> String:
+diff --git a/src/web/host.js b/src/web/host.js
+index b0f7b72..2e8c0fd 100644
+--- a/src/web/host.js
++++ b/src/web/host.js
+@@ -25,6 +25,7 @@ import { pairBrowser } from "./auth.js";
+ // Consume the secret before the generic deeplink handler clears the fragment.
+ const pairingReady = pairBrowser({ location, history, storage: localStorage, fetch: window.fetch.bind(window) }).catch(() => false);
+ import * as Solid from "./solid.js";
++import * as Overprint from "./overprint.js";
+ import * as Plot2d from "./plot2d.js";
+ import { installDesktopBrowser } from "./desktop-browser.js";
+ import { restoreCache } from "./replay.js";
+@@ -594,6 +595,7 @@ function render() {
+     }
+     jump = null;
+   }
++  Overprint.mount(document.getElementById("overprint"));
+   Solid.mount(document.getElementById("solid"));
+   Plot2d.mount(document.getElementById("plot"));
+   earlierAsked = false;
+diff --git a/src/web/overprint-session.js b/src/web/overprint-session.js
+new file mode 100644
+index 0000000..c91d68e
+--- /dev/null
++++ b/src/web/overprint-session.js
+@@ -0,0 +1,196 @@
++import { createEditor, registerEditor, readBoard, exportManufacturingZip } from '@overprint/editor';
++
++const sessions = new Map();
++const opening = new Map();
++const style = `
++:host{display:flex;flex-direction:column;height:100%;min-height:0;color:var(--op-ink,#eee);font:13px system-ui;background:var(--op-surface,#161916)}
++header{display:flex;align-items:center;gap:.5rem;padding:.6rem;border-bottom:1px solid #555;flex-wrap:wrap}button,select{font:inherit;color:inherit;background:transparent;border:1px solid #777;padding:.4rem .65rem;max-width:100%}select{min-width:10rem;flex:1}option{background:#202520;color:#eee}button:disabled{opacity:.45}.notice{padding:.6rem;line-height:1.4}.error{color:#ff998e}.status{margin-left:auto}main{flex:1;min-height:0;display:flex}overprint-editor{flex:1;min-width:0;--overprint-height:100%;--overprint-accent:#acfa71;--overprint-font-family:system-ui}a{color:inherit}
++`;
++const request = async (thread, input) => {
++  const response = await fetch(`/overprint?thread=${encodeURIComponent(thread)}`, {
++    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
++  });
++  if (!response.ok) throw new Error(`Backplane could not complete this request (${response.status}).`);
++  const result = await response.json();
++  if (!result.ok) throw new Error(result.error || 'Overprint request failed.');
++  return result;
++};
++const download = (bytes, name, type) => {
++  const url = URL.createObjectURL(new Blob([bytes], { type }));
++  const link = document.createElement('a'); link.href = url; link.download = name; link.click();
++  setTimeout(() => URL.revokeObjectURL(url), 1000);
++};
++const notify = session => { for (const listener of session.listeners) listener(); };
++const save = session => {
++  clearTimeout(session.timer);
++  if (session.pending) return session.pending;
++  session.pending = (async () => {
++    while (session.saved !== session.edits) {
++      if (session.blocked) throw new Error(session.blocked);
++      const edits = session.edits;
++      const result = await request(session.thread, { op: 'save', path: session.path, revision: session.revision,
++        sourceHash: session.sourceHash, document: session.editor.getDocument() });
++      session.revision = result.revision; session.saved = edits; session.error = '';
++    }
++  })().catch(error => { session.error = error.message; throw error; }).finally(() => { session.pending = null; notify(session); });
++  notify(session);
++  return session.pending;
++};
++const createSession = async (thread, path) => {
++  const key = `${thread}\0${path}`;
++  const result = await request(thread, { op: 'open', path });
++  const board = await readBoard(new File([result.source], path.split('/').pop()));
++  const editor = createEditor(board);
++  const session = { key, editor, thread, path, file: result.file, sourceHash: result.sourceHash, revision: result.revision,
++    canManufacture: !!board.fabrication, edits: 0, saved: result.document ? 0 : -1, pending: null, timer: null, error: '', blocked: '', listeners: new Set() };
++  try {
++    if (result.document) {
++      if (!await editor.restore(result.document)) throw new Error('The saved document could not be restored.');
++      try { editor.replaceBoard(board); }
++      catch { session.blocked = 'The PCB bounds changed. Your saved artwork is open. Download it before starting a new composition.'; }
++    }
++    session.unsubscribe = editor.subscribe(() => {
++      session.edits++; notify(session); clearTimeout(session.timer);
++      if (!session.error && !session.blocked) session.timer = setTimeout(() => save(session).catch(() => {}), 600);
++    });
++    sessions.set(key, session);
++    // Release old clean sessions, never unsaved documents or mounted canvases.
++    for (const [oldKey, old] of sessions) {
++      if (sessions.size <= 8) break;
++      if (oldKey !== key && old.listeners.size === 0 && old.saved === old.edits && !old.pending) {
++        old.unsubscribe(); old.editor.destroy(); sessions.delete(oldKey);
++      }
++    }
++    return session;
++  } catch (error) { editor.destroy(); throw error; }
++};
++
++const openSession = (thread,path) => {
++  const key = `${thread}\0${path}`;
++  if (sessions.has(key)) return Promise.resolve(sessions.get(key));
++  if (!opening.has(key)) opening.set(key,createSession(thread,path).finally(()=>opening.delete(key)));
++  return opening.get(key);
++};
++
++export function registerOverprintHost() {
++  registerEditor();
++  if (customElements.get('bp-overprint')) return;
++  customElements.define('bp-overprint', class extends HTMLElement {
++    static observedAttributes = ['data-theme'];
++    constructor() {
++      super(); this.attachShadow({mode:'open'}); this.generation = 0;
++      const css = document.createElement('style'); css.textContent = style;
++      this.header = document.createElement('header');
++      this.select = document.createElement('select'); this.select.setAttribute('aria-label','PCB artwork board');
++      const choice = document.createElement('option'); choice.textContent = 'Choose a PCB'; choice.value = ''; this.select.append(choice);
++      this.header.append(this.select);
++      const button = (label, handler) => { const el = document.createElement('button'); el.textContent = label; el.onclick = () => this.perform(handler); this.header.append(el); return el; };
++      this.saveButton = button('Save artwork', async () => { if (this.session) await save(this.session); });
++      this.refreshButton = button('Refresh PCB', () => this.refresh());
++      this.reopenButton = button('Reopen saved', async () => {
++        const session = this.session; if (!session) return;
++        const generation = this.generation;
++        if (session.edits !== session.saved && !window.confirm('Discard the local edits and reopen the saved artwork? Download your project first to keep a copy.')) return;
++        // Wait for any in-flight save, then discard only after a fresh session loads.
++        if (session.pending) await session.pending.catch(()=>{});
++        const fresh = await createSession(session.thread,session.path);
++        if (!this.isConnected || generation !== this.generation || session !== this.session) return;
++        session.listeners.delete(this.update); session.unsubscribe(); session.editor.destroy();
++        this.session = null; this.surface = null;
++        await this.choose(fresh.path);
++      });
++      this.downloadButton = button('Download project', () => {
++        if (this.session) download(JSON.stringify(this.session.editor.getDocument()), this.session.path.replace(/.*\//,'').replace(/\.kicad_pcb$/,'.overprint'), 'application/json');
++      });
++      this.zipButton = button('Manufacturing ZIP', async () => {
++        if (this.session) download(await exportManufacturingZip(this.session.editor.getDocument()), 'overprint-manufacturing.zip', 'application/zip');
++      });
++      this.status = document.createElement('span'); this.status.className = 'status'; this.status.setAttribute('role','status'); this.header.append(this.status);
++      this.message = document.createElement('div'); this.message.className = 'notice'; this.message.setAttribute('role','status');
++      this.main = document.createElement('main');
++      this.shadowRoot.append(css,this.header,this.message,this.main);
++      this.select.onchange = () => this.perform(() => this.choose(this.select.value));
++      // Overprint's keys must not become Backplane chat/workspace shortcuts.
++      for (const event of ['keydown','keyup','keypress','paste','drop']) this.addEventListener(event, e => e.stopPropagation());
++    }
++    connectedCallback() {
++      if (this.session && this.surface) { this.session.listeners.add(this.update); this.update(); }
++      else this.perform(() => this.initialize());
++    }
++    disconnectedCallback() {
++      this.generation++;
++      if (this.session) {
++        this.session.listeners.delete(this.update);
++        if (this.session.saved !== this.session.edits) save(this.session).catch(() => {});
++      }
++    }
++    attributeChangedCallback() {
++      const theme = this.dataset.theme || 'dark';
++      this.surface?.setAttribute('data-theme',theme);
++      this.style.setProperty('--op-surface',theme === 'light' ? '#fafaf8' : '#161916');
++      this.style.setProperty('--op-ink',theme === 'light' ? '#202520' : '#eee');
++    }
++    async perform(action) {
++      try { await action(); } catch (error) { this.message.textContent = error.message; this.message.className = 'notice error'; }
++    }
++    async initialize() {
++      const generation = ++this.generation;
++      this.message.textContent = 'Finding project PCBs…';
++      const result = await request(this.dataset.thread,{op:'list'});
++      if (!this.isConnected || generation !== this.generation) return;
++      for (const path of result.boards) {
++        if ([...this.select.options].some(option => option.value === path)) continue;
++        const option = document.createElement('option'); option.value = path; option.textContent = path; this.select.append(option);
++      }
++      const root = this.dataset.root || '';
++      const preferred = this.dataset.board?.startsWith(root + '/') ? this.dataset.board.slice(root.length + 1) : '';
++      const path = result.boards.includes(preferred) ? preferred : result.boards.length === 1 ? result.boards[0] : '';
++      this.message.textContent = result.boards.length ? 'Choose a PCB to edit its artwork.' : 'No KiCad PCB files in this thread’s folder. Open a PCB project in Backplane to begin.';
++      if (path) { this.select.value = path; await this.choose(path); }
++      this.attributeChangedCallback();
++    }
++    async choose(path) {
++      if (!path || path === this.session?.path) return;
++      const previous = this.session;
++      if (previous) {
++        try { await save(previous); } catch (error) { this.select.value = previous.path; throw error; }
++      }
++      const generation = ++this.generation;
++      this.select.disabled = true; this.message.className = 'notice'; this.message.textContent = 'Opening PCB…';
++      try {
++        const session = await openSession(this.dataset.thread,path);
++        if (!this.isConnected || generation !== this.generation) return;
++        previous?.listeners.delete(this.update);
++        this.main.replaceChildren();
++        this.session = session;
++        this.surface = document.createElement('overprint-editor'); this.surface.controller = session.editor;
++        this.attributeChangedCallback(); this.main.append(this.surface);
++        this.update = () => {
++          this.zipButton.disabled = !session.canManufacture;
++          this.zipButton.title = this.zipButton.disabled ? 'Native Gerbers and drills are required. Raw PCB import does not include them.' : 'Download manufacturing files';
++          this.status.textContent = session.pending ? 'Saving…' : session.edits !== session.saved ? 'Unsaved edits' : 'Saved';
++          this.message.textContent = session.blocked || session.error || session.file;
++          this.message.className = `notice${session.blocked || session.error ? ' error' : ''}`;
++        };
++        session.listeners.add(this.update); this.update();
++      } catch (error) { if (previous) this.select.value = previous.path; throw error; }
++      finally { this.select.disabled = false; }
++    }
++    async refresh() {
++      const session = this.session; if (!session) return;
++      const generation = this.generation;
++      const result = await request(session.thread,{op:'open',path:session.path});
++      const board = await readBoard(new File([result.source],session.path.split('/').pop()));
++      if (!this.isConnected || generation !== this.generation || session !== this.session) return;
++      session.editor.replaceBoard(board); // rejects changed bounds before mutating artwork
++      session.sourceHash = result.sourceHash;
++      session.canManufacture = !!board.fabrication;
++      session.blocked = ''; session.error = '';
++      // replaceBoard is observed by the same autosave subscription.
++      notify(session);
++    }
++  });
++  window.addEventListener('beforeunload',event => {
++    if ([...sessions.values()].some(session => session.edits !== session.saved)) { event.preventDefault(); event.returnValue = ''; }
++  });
++}
+diff --git a/src/web/overprint.js b/src/web/overprint.js
+new file mode 100644
+index 0000000..4127607
+--- /dev/null
++++ b/src/web/overprint.js
+@@ -0,0 +1,9 @@
++// Lazy browser adapter. The custom element owns its shadow tree; Bend owns
++// this stable leaf, selected thread and selected PCB identity.
++let loading;
++export function mount(node) {
++  if (!node) return;
++  const entry = new URL('/overprint/editor-bundle.js', location.origin).href;
++  loading ||= import(entry).then(module => module.registerOverprintHost());
++  loading.catch(error => { node.textContent = `Overprint could not load: ${error.message}`; loading = null; });
++}
+diff --git a/src/web/style.css b/src/web/style.css
+index 93aef06..04c7763 100644
+--- a/src/web/style.css
++++ b/src/web/style.css
+@@ -1119,3 +1119,7 @@ html:lang(ja) :is(.set-text, .set-ctl) { min-width: 0; }
+   .sch-row { min-height: 40px; }
+   .sch-fold { width: 40px; min-height: 40px; }
+ }
++
++/* Overprint remains a normal viewer surface, independent of Browser guests. */
++.viewer.overprint { min-width: 28rem; }
++bp-overprint { display: flex; flex: 1; min-height: 0; min-width: 0; }
+diff --git a/src/web/view.bend b/src/web/view.bend
+index f017215..4e2a0cb 100644
+--- a/src/web/view.bend
++++ b/src/web/view.bend
+@@ -2594,6 +2594,7 @@ def View.tab(+cur: String, +kind: String, +action: String, +value: String, +titl
+ def View.destinations(+lc: I.Loc, +cur: String) -> List<&2, D.Node>:
+   [
+     View.tab(cur, "board", "view-kind", "board", MSG.T.viewer.board.tip(lc), MSG.T.viewer.board(lc)),
++    View.tab(cur, "overprint", "view-kind", "overprint", "Edit PCB artwork with Overprint", "Overprint"),
+     View.tab(cur, "schematic", "view-kind", "schematic", MSG.T.viewer.schematic.tip(lc), MSG.T.viewer.schematic(lc)),
+     View.tab(cur, "3d", "view-kind", "3d", MSG.T.viewer.parts3d.tip(lc), "3D"),
+     View.tab(cur, "mech", "mech", "", MSG.T.viewer.mech.tip(lc), MSG.T.viewer.mech(lc)),
+@@ -3482,6 +3483,12 @@ def View.review.x(+lc: I.Loc, rel: Bool, +u: U.Ui) -> List<&2, D.Node>:
+ def View.review(+lc: I.Loc, +u: U.Ui) -> List<&2, D.Node>:
+   View.review.v(lc, U.Rp.view.loc(lc, u), View.review.x(lc, String.eq(U.Rp.page(u), "release"), u))
+ 
++# A stable leaf: the editor owns its shadow DOM and document lifecycle.
++def View.overprint(+u: U.Ui) -> List<&2, D.Node>:
++  [D.El{"bp-overprint", "overprint:" ++ U.Ui.sel(u), [D.At{"id", "overprint"}, D.At{"data-thread", U.Ui.sel(u)}, D.At{"data-root", U.Ui.root(u)},
++    D.At{"data-board", U.Bd.shown(u, U.Ui.view_get(u, "view.path"))},
++    D.At{"data-theme", Bool.pick(String, String.eq(M.Setting.get(U.Ui.state(u), "ui.theme", ""), "light"), "light", "dark")}], Nil{}}]
++
+ def View.aside.k(+lc: I.Loc, i: Nat, +u: U.Ui) -> List<&2, D.Node>:
+   match i:
+     case 0n:
+@@ -3504,6 +3511,8 @@ def View.aside.k(+lc: I.Loc, i: Nat, +u: U.Ui) -> List<&2, D.Node>:
+       View.pdf.loc(lc, u)
+     case 9n:
+       View.review(lc, u)
++    case 10n:
++      View.overprint(u)
+     case _:
+       View.plot(lc, u, List.append(&2, D.Node, View.boards(u, MSG.T.viewer.board.tip(lc)), [View.kicad.loc(lc)]))
+ 
+@@ -3523,7 +3532,7 @@ def View.split() -> D.Node:
+ 
+ def View.aside(+lc: I.Loc, +kind: String, +u: U.Ui) -> D.Node:
+   D.El{"aside", "viewer", [D.At{"class", "viewer " ++ Bool.pick(String, String.is_empty(kind), "board", kind)}, D.At{"id", "viewer"}],
+-    View.split.loc(lc) <> View.tabs.loc(lc, Bool.pick(String, U.Mpage.onpart(u), "mech", U.Fm.tab(U.Solid.kind(u)))) <> View.aside.k(lc, View.aside.n(kind), u)}
++    View.split.loc(lc) <> View.tabs.loc(lc, Bool.pick(String, U.Mpage.onpart(u), "mech", U.Fm.tab(U.Solid.kind(u)))) <> View.aside.k(lc, Bool.pick(Nat, String.eq(kind, "overprint"), 10n, View.aside.n(kind)), u)}
+ 
+ def View.aside.if(+lc: I.Loc, open: Bool, +kind: String, +u: U.Ui) -> List<&2, D.Node>:
+   match open:
+diff --git a/src/web/workspace.bend b/src/web/workspace.bend
+index d5662de..4ee617f 100644
+--- a/src/web/workspace.bend
++++ b/src/web/workspace.bend
+@@ -104,7 +104,7 @@ def WS.commands(+u: U.Ui) -> List<&2, U.PItem>:
+    U.PItem{"Archive thread", "archive", ""}, U.PItem{"Unarchive thread", "unarchive", ""}, U.PItem{"Delete thread…", "delete", ""},
+    U.PItem{"Add project…", "proj-open", ""}, U.PItem{"Remove current project…", "proj-remove", WS.pid(u)},
+    U.PItem{"Find file · Ctrl+P", "fm", ""},
+-   U.PItem{"Board viewer", "view-kind", "board"}, U.PItem{"Schematic viewer", "view-kind", "schematic"},
++   U.PItem{"Overprint artwork", "view-kind", "overprint"}, U.PItem{"Board viewer", "view-kind", "board"}, U.PItem{"Schematic viewer", "view-kind", "schematic"},
+    U.PItem{"3D viewer", "view-kind", "3d"}, U.PItem{"Mechanical parts", "mech", ""}, U.PItem{"Browser", "view-kind", "browser"},
+    U.PItem{"Diff · Ctrl+D", "diff", ""}, U.PItem{"Design review", "rv-page", "bom"},
+    U.PItem{"Show / hide viewer", "panel", ""}, U.PItem{"Settings", "flag", "settings"},
+diff --git a/test/overprint/artwork.svg b/test/overprint/artwork.svg
+new file mode 100644
+index 0000000..02223fb
+--- /dev/null
++++ b/test/overprint/artwork.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12" viewBox="0 0 24 12"><rect x="1" y="1" width="22" height="10" rx="2" fill="#c270ff"/><path d="M5 3h5v6H5zM14 3h5v6h-5z" fill="#ffffff"/></svg>
+diff --git a/test/overprint/editor.spec.mjs b/test/overprint/editor.spec.mjs
+new file mode 100644
+index 0000000..5758d30
+--- /dev/null
++++ b/test/overprint/editor.spec.mjs
+@@ -0,0 +1,84 @@
++import {test,expect} from '@playwright/test';
++import {readFileSync,writeFileSync,rmSync} from 'node:fs';
++import {resolve} from 'node:path';
++const home='/private/tmp/backplane-overprint-dev';
++const project='/private/tmp/backplane-overprint-ui-project';
++const sidecar=resolve(project,'test-board.overprint');
++const artwork=resolve('test/overprint/artwork.svg');
++const thread=JSON.parse(readFileSync('build/overprint/ui-project.json','utf8')).thread;
++const editor=page=>page.locator('bp-overprint');
++const enter=async page=>{
++ const response=await page.request.post('/auth/pair',{headers:{Authorization:'Bearer '+readFileSync(resolve(home,'token'),'utf8').trim()}});
++ expect(response.ok()).toBeTruthy();
++ await page.goto('/');
++ await page.locator(`[data-on-click="select"][data-value="${thread}"]`).first().click();
++ await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
++ await editor(page).getByRole('combobox',{name:'PCB artwork board'}).selectOption('test-board.kicad_pcb');
++ await expect(editor(page).getByRole('img',{name:'test-board front board preview',exact:true})).toBeVisible();
++};
++test('artwork saves, survives closing the tab and a full reload, and refreshes safely',async({page})=>{
++ await enter(page);
++ const original=readFileSync(resolve(project,'test-board.kicad_pcb'));
++ const initial=JSON.parse(readFileSync(sidecar,'utf8')).artwork;
++ const before=initial.length;
++ const graphics=initial.filter(item=>item.name==='artwork.svg').length;
++ await editor(page).locator('overprint-editor input[type=file]').first().setInputFiles(artwork);
++ await editor(page).getByRole('button',{name:'Save artwork',exact:true}).click();
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ expect(JSON.parse(readFileSync(sidecar,'utf8')).artwork.length).toBe(before+1);
++ expect(readFileSync(resolve(project,'test-board.kicad_pcb'))).toEqual(original);
++ await page.getByRole('button',{name:'Close the viewer',exact:true}).first().click();
++ await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
++ await expect(editor(page).getByRole('button',{name:'Toggle artwork.svg',exact:true})).toHaveCount(graphics+1);
++ await page.reload();
++ await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
++ await expect(editor(page).getByRole('button',{name:'Toggle artwork.svg',exact:true})).toHaveCount(graphics+1);
++ writeFileSync(resolve(project,'test-board.kicad_pcb'),Buffer.concat([original,Buffer.from('\n')]));
++ await editor(page).getByRole('button',{name:'Refresh PCB',exact:true}).click();
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ await expect(editor(page).getByRole('button',{name:'Toggle artwork.svg',exact:true})).toHaveCount(graphics+1);
++ await page.screenshot({path:'build/overprint/editor-in-backplane.png',fullPage:true});
++});
++test('a conflicting save retains edits and explicit reopening recovers the saved document',async({page})=>{
++ await enter(page);
++ const before=JSON.parse(readFileSync(sidecar,'utf8')).artwork.length;
++ writeFileSync(sidecar,readFileSync(sidecar,'utf8')+'\n');
++ await editor(page).getByRole('button',{name:'Add layer',exact:true}).click();
++ await expect(editor(page).getByText(/Artwork changed in another session/)).toBeVisible();
++ expect(JSON.parse(readFileSync(sidecar,'utf8')).artwork.length).toBe(before);
++ const downloaded=page.waitForEvent('download');
++ await editor(page).getByRole('button',{name:'Download project',exact:true}).click();
++ expect((await downloaded).suggestedFilename()).toBe('test-board.overprint');
++ page.once('dialog',dialog=>dialog.accept());
++ await editor(page).getByRole('button',{name:'Reopen saved',exact:true}).click();
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ await editor(page).getByRole('button',{name:'Add layer',exact:true}).click();
++ await editor(page).getByRole('button',{name:'Save artwork',exact:true}).click();
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ expect(JSON.parse(readFileSync(sidecar,'utf8')).artwork.length).toBe(before+1);
++});
++
++test('multiple PCBs retain independent artwork and changed bounds preserve the active document',async({page})=>{
++ await enter(page);
++ const source=readFileSync(resolve(project,'test-board.kicad_pcb'),'utf8');
++ const artworkCount=JSON.parse(readFileSync(sidecar,'utf8')).artwork.length;
++ writeFileSync(resolve(project,'second.kicad_pcb'),source);
++ rmSync(resolve(project,'second.overprint'),{force:true});
++ await page.getByRole('button',{name:'Close the viewer',exact:true}).first().click();
++ await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
++ await editor(page).getByRole('combobox',{name:'PCB artwork board'}).selectOption('second.kicad_pcb');
++ await editor(page).getByRole('button',{name:'Add layer',exact:true}).click();
++ await editor(page).getByRole('button',{name:'Save artwork',exact:true}).click();
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ expect(JSON.parse(readFileSync(resolve(project,'second.overprint'),'utf8')).artwork.length).toBe(1);
++ await editor(page).getByRole('combobox',{name:'PCB artwork board'}).selectOption('test-board.kicad_pcb');
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ expect(JSON.parse(readFileSync(sidecar,'utf8')).artwork.length).toBe(artworkCount);
++ writeFileSync(resolve(project,'test-board.kicad_pcb'),source.replace('(end 70 60)','(end 80 60)'));
++ await editor(page).getByRole('button',{name:'Refresh PCB',exact:true}).click();
++ await expect(editor(page).getByText(/same coordinate bounds/)).toBeVisible();
++ expect(JSON.parse(readFileSync(sidecar,'utf8')).artwork.length).toBe(artworkCount);
++ writeFileSync(resolve(project,'test-board.kicad_pcb'),source);
++ await editor(page).getByRole('button',{name:'Refresh PCB',exact:true}).click();
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++});
+diff --git a/test/overprint/playwright.config.mjs b/test/overprint/playwright.config.mjs
+new file mode 100644
+index 0000000..2909093
+--- /dev/null
++++ b/test/overprint/playwright.config.mjs
+@@ -0,0 +1,4 @@
++import { defineConfig } from '@playwright/test';
++export default defineConfig({testDir:'.',testMatch:'editor.spec.mjs',workers:1,timeout:45000,
++  outputDir:'../../build/overprint/test-results',reporter:'list',
++  use:{baseURL:process.env.OVERPRINT_TEST_ORIGIN || 'http://127.0.0.1:40456',viewport:{width:1600,height:1050},trace:'retain-on-failure'}});
+diff --git a/test/overprint/service.test.ts b/test/overprint/service.test.ts
+new file mode 100644
+index 0000000..2e2202d
+--- /dev/null
++++ b/test/overprint/service.test.ts
+@@ -0,0 +1,35 @@
++// Real-service contract checks. Run against an isolated profile only.
++import { readFileSync, readdirSync } from 'node:fs';
++import { resolve } from 'node:path';
++import assert from 'node:assert/strict';
++const [base, home, project] = process.argv.slice(2);
++if (!base || !home?.startsWith('/private/tmp/') || !project?.startsWith('/private/tmp/')) throw new Error('Use an isolated local service/profile/project.');
++for(const file of readdirSync('build/overprint/wire').filter(f=>f.endsWith('.js'))) (0,eval)(readFileSync(resolve('build/overprint/wire',file),'utf8'));
++const W = (globalThis as any).Wire;
++const token = readFileSync(resolve(home,'token'),'utf8').trim();
++const auth = {Authorization:`Bearer ${token}`};
++const ws = new WebSocket(base.replace('http','ws')+'/ws',{headers:auth});
++ws.binaryType='arraybuffer';
++const replies=new Map(); const events:any[]=[];
++ws.onmessage=event=>{const o=JSON.parse(W.decode(new Uint8Array(event.data as ArrayBuffer))); if(o.t==='reply')replies.set(Number(o.id),o);for(const x of o.items||[]) events.push(x);for(const x of o.changes||[])events.push(x);};
++await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
++let n=0;
++const wait=async(fn:()=>any)=>{const end=Date.now()+20000;while(Date.now()<end){const result=fn();if(result)return result;await Bun.sleep(25);}throw Error('Timed out waiting for service');};
++const rpc=async(m:string,p:object)=>{const id=++n;ws.send(W.encode(JSON.stringify({id,m,p})));return wait(()=>replies.get(id));};
++const added=await rpc('project.add',{path:project});
++assert.ok(added.ok || added.error?.includes('already a project'),JSON.stringify(added));
++const projectEvent=await wait(()=>events.find(e=>e.$==='ProjectCreated' && e.root===project));
++const thread=await wait(()=>events.find(e=>e.$==='ThreadCreated' && e.project===projectEvent.id));
++const url=base+'/overprint?thread='+encodeURIComponent(thread.id);
++const call=async(input:object,headers:any=auth)=>{
++ const response=await fetch(url,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(input)});
++ return {status:response.status,body:await response.json().catch(()=>null)};
++};
++assert.equal((await call({op:'list'},{})).status,401);
++assert.equal((await call({op:'list'},{...auth,Origin:'https://foreign.example'})).status,401);
++const list=await call({op:'list'});assert.ok(list.body.ok,JSON.stringify(list));assert.ok(list.body.boards.includes('test-board.kicad_pcb'));
++const opened=await call({op:'open',path:'test-board.kicad_pcb'});assert.ok(opened.body.ok,JSON.stringify(opened));
++const traversal=await call({op:'open',path:'../secret.kicad_pcb'});assert.equal(traversal.body.ok,false);
++const unknown=await fetch(base+'/overprint?thread=missing',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({op:'list'})});assert.equal((await unknown.json() as any).ok,false);
++console.log(JSON.stringify({ok:true,thread:thread.id,project,checks:['unauthenticated rejected','foreign origin rejected','project board listed','PCB read','traversal rejected','unknown thread rejected']}));
++ws.close();
+-- 
+2.50.1 (Apple Git-155)
+
+
+From a6112fe81cd653df785ee8d94aa82c95fd26f72b Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 16:08:38 +0100
+Subject: [PATCH 5/5] docs(overprint): explain local builds and integration
+ limits
+
+---
+ README.md         |  4 +++
+ docs/overprint.md | 62 +++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 66 insertions(+)
+ create mode 100644 docs/overprint.md
+
+diff --git a/README.md b/README.md
+index 29dc822..98fcc36 100644
+--- a/README.md
++++ b/README.md
+@@ -95,6 +95,10 @@ We also ship persistent agents (catbots) to handle specific tasks. They have web
+ 
+ Backplane works with WHATEVER agent you choose to bring. I'm not going to stop you from using Grok, Codex, Claude, Antigravity, Muse, whatever. We even have OpenCode support!
+ 
++## Overprint development branch
++
++This branch embeds the PCB artwork editor directly in the viewer. See [build and test instructions](docs/overprint.md). Building its web client requires a built local Overprint checkout through `OVERPRINT_SOURCE`.
++
+ ## License
+ 
+ MIT. See [LICENSE](LICENSE). The [KiCad fork](https://github.com/i2cjak/Backplane_KiCad) retains KiCad's licensing. The STEP converter includes OpenCascade and `occt-import-js` (LGPL-2.1); see [third-party licensing](tools/step2glb/README.md#license).
+diff --git a/docs/overprint.md b/docs/overprint.md
+new file mode 100644
+index 0000000..38cb6cf
+--- /dev/null
++++ b/docs/overprint.md
+@@ -0,0 +1,62 @@
++# Overprint integration development
++
++This branch adds an Overprint artwork tab to the desktop/web viewer. It mounts the real editor package directly, independently of Backplane's Browser guest. The authenticated service reads PCBs and writes portable `.overprint` files beside them in the selected thread's folder/worktree. Native PCB files are read only.
++
++## Build
++
++Build the editor package in a local Overprint checkout first:
++
++```sh
++cd /absolute/path/to/overprint
++bun install --frozen-lockfile
++bun run --cwd packages/editor build
++```
++
++Set `OVERPRINT_SOURCE` to that absolute checkout when building this Backplane branch. Its Vite dependency resolves and bundles the editor's Vue peer, runtime chunks and importer. The build copies optional STEP converter assets and license notices; there is no CDN/editor URL dependency at runtime.
++
++```sh
++export OVERPRINT_SOURCE=/absolute/path/to/overprint
++scripts/build.sh
++```
++
++`scripts/dev.sh` also includes the editor assets in both web build paths. Its web cache is disabled when `OVERPRINT_SOURCE` is set so changes to the separate editor checkout are never hidden by a cached Backplane build. A missing/unbuilt editor source fails the web asset build with an explicit instruction.
++
++For a web build already produced by Bend:
++
++```sh
++node scripts/build-overprint.mjs /absolute/path/to/output/web
++```
++
++Replace an existing staged web directory before copying a new build. Retaining an old `index.html.gz` beside a new uncompressed index can serve the previous JavaScript host.
++
++## Test it
++
++Open a project containing a supported `.kicad_pcb`, select a thread, then choose **Overprint** beside Board. Select a PCB if there is more than one. Import an SVG or use paint/shapes. Edits autosave; **Save artwork** flushes pending edits. **Download project** keeps a portable backup.
++
++**Refresh PCB** reparses the saved PCB while preserving artwork. Changed coordinate bounds are rejected, retaining the current document. **Reopen saved** deliberately reloads disk state after a conflicting write; local changes require confirmation before discard and can be downloaded first. Session opens are coalesced; different PCBs retain independent documents.
++
++Storage is bounded to 20 MB per document, 25 MB per PCB, 10,000 directory entries and eight queued worker operations. The host rejects hidden/traversal/symlink paths. Writes hold an exclusive sidecar lock, verify the source hash and expected artwork revision, fsync a temporary file and atomically rename it. Storage runs in a dedicated worker so scans, hashing and fsync do not block hub sockets. The new endpoint requires pairing even where the upstream hub still allows legacy localhost access.
++
++## Verification
++
++```sh
++node --test test/overprint/storage.test.cjs
++bend test/auth_test.bend
++```
++
++The real-service test takes an isolated local origin, profile and synthetic PCB folder (it creates/registers a project through the actual WebSocket protocol):
++
++```sh
++bend test/wire/index.html -o build/overprint/wire
++bun test/overprint/service.test.ts http://127.0.0.1:PORT /private/tmp/PROFILE /private/tmp/PROJECT
++```
++
++The Playwright workflow suite is a local development harness using the prepared test fixture/profile paths declared at its top. It tests artwork save/reopen, file preservation, refresh, conflict recovery and independent boards. Never point it at a person's PCB folder. Configure `OVERPRINT_TEST_ORIGIN` for its running isolated service.
++
++## Current boundaries
++
++This is a local desktop/web integration milestone, not an upstream-complete release. iOS/Android parity, unsaved KiCad IPC snapshots and agent artwork operations are not implemented. Raw PCB import follows Overprint's supported format-date guards. Changed outline bounds require a future coordinate-migration workflow.
++
++Manufacturing ZIP generation is exposed by the editor package, but raw PCB imports lack native Gerbers/drills, so this host cannot manufacture from them. The same-origin Google Fonts endpoints are not configured yet; existing frozen text outlines render, while creating/editing font-based text requires that service. Physical print compatibility is not established by this integration.
++
++The v0.12.3 upstream `PROOF.bend` fails parsing with the pinned Bend 2.0.36 at its late `CONTENTEQ` import. The unmodified baseline reproduces the same failure. Record that limitation alongside targeted root typechecks and workflow results; do not report the full proof gate as passed.
+-- 
+2.50.1 (Apple Git-155)
+
