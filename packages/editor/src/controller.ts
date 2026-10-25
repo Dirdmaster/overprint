@@ -16,6 +16,17 @@ import { importBoardFile } from '../../../apps/web/app/utils/importBoardFile'
 import ImportWorker from '../../../apps/web/app/workers/kicadImport?worker&inline'
 import type { BoardPackage } from '../../../apps/web/app/utils/boardPackage'
 
+/** Import board geometry without resetting a host's current editing session. */
+export const readBoard = (file: File, signal?: AbortSignal): Promise<BoardPackage> =>
+  importBoardFile(file, signal, () => new ImportWorker())
+
+/** Use the same validated manufacturing pipeline as the standalone app. */
+export const exportManufacturingZip = async (document: EditorDocument) => {
+  const project = await parseProject(JSON.stringify(document))
+  const { makeManufacturingZip } = await import('../../../apps/web/app/utils/manufacturingZip')
+  return makeManufacturingZip(project)
+}
+
 export type EditorDocument = Composition
 export type EditorOptions = { side?: 'front' | 'back'; mask?: string }
 export interface EditorController extends EditorControls {
@@ -78,7 +89,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       live(); reset()
       const currentGeneration = generation
       const current = new AbortController(); request = current
-      const next = await importBoardFile(file, current.signal, () => new ImportWorker())
+      const next = await readBoard(file, current.signal)
       if (current.signal.aborted || !session.alive.value || generation !== currentGeneration) return
       c.openBoard(next); c.maskColor.value = options.mask || '#161616'
     },

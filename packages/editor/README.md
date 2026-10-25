@@ -60,6 +60,8 @@ Set the `controller` DOM property before attaching the element. Each mounted edi
 
 The host supplies a `BoardPackage` and owns storage, authentication, and exports. `getDocument()` returns a detached, JSON-serializable Overprint composition. `await editor.restore(document)` validates and restores it, clearing undo history. It returns `true` when applied or `false` if disposal or a newer board operation cancels it; invalid documents still reject. Subscribe notifications signal document changes; call `getDocument()` when a snapshot is needed.
 
+- `await readBoard(file, signal?)` imports a board without changing an editing session. Pass the result to `createEditor` or `replaceBoard`.
+- `await exportManufacturingZip(document)` validates a document and returns the standalone manufacturing ZIP bytes. Native fabrication files are required; raw PCB imports alone cannot manufacture.
 - `await editor.loadBoard(file)` imports `.kicad_pcb` or an Overprint board ZIP locally, resetting artwork. A newer import cancels the older import.
 - `editor.replaceBoard(board)` refreshes geometry while preserving artwork and history. Coordinate bounds must match; otherwise load a new board.
 - `await editor.addGraphic(svgFile)` adds sanitized SVG artwork.

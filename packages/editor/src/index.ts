@@ -3,7 +3,7 @@ import Editor from './Editor.ce.vue'
 import { styles, themeTokens } from './theme'
 import { editorParts, editorPartKey } from './parts'
 import messages from '../../../apps/web/i18n/locales/en/editor.json'
-export { createEditor } from './controller'
+export { createEditor, readBoard, exportManufacturingZip } from './controller'
 export type {
   EditorController,
   EditorDocument,

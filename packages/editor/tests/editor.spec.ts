@@ -199,3 +199,22 @@ test('text commands preserve frozen outlines, scaling and failed-edit history', 
   expect(result.replaced).toBe(null)
   expect(result.disposed).toBe(null)
 })
+
+
+test('host board reads preserve edits and manufacturing reports missing native files', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const source = await (await import('node:fs/promises')).readFile(new URL('../../../apps/web/tests/fixtures/browser-import.kicad_pcb', import.meta.url), 'utf8')
+  const result = await page.evaluate(async source => {
+    const host = window as any
+    const editor = host.controllers[0]
+    editor.createLayer('layer')
+    const before = JSON.stringify(editor.getDocument())
+    const board = await host.readBoard(new File([source], 'host.kicad_pcb'))
+    let error = ''
+    try { await host.exportManufacturingZip(editor.getDocument()) } catch (e) { error = (e as Error).message }
+    return { name: board.name, unchanged: JSON.stringify(editor.getDocument()) === before, error }
+  }, source)
+  expect(result.name).toBeTruthy()
+  expect(result.unchanged).toBe(true)
+  expect(result.error).toContain('native Gerbers')
+})
