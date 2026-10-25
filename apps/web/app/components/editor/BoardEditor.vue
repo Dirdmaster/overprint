@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { usePreviewFinish } from '../../composables/canvas/usePreviewFinish'
 import { useArtwork } from '../../composables/artwork/useArtwork'
 import { useCanvasView } from '../../composables/canvas/useCanvasView'
 import { useCanvasTools } from '../../composables/canvas/useCanvasTools'
@@ -32,7 +31,6 @@ const editorState = useEditorState()
 const boardId = useId()
 const editorRoot = editorState.root
 const { modelView, zoom, pan } = useCanvasView()
-const previewFinish = usePreviewFinish()
 const modelPreview = useTemplateRef('modelPreview')
 const props = withDefaults(
   defineProps<{ board: BoardPackage; canvasOnly?: boolean; ui?: EditorPresentation }>(),
@@ -388,7 +386,6 @@ const focusCanvas = (event: PointerEvent) => {
         :side="side"
         :silk="silk"
         :background="maskColor"
-        :finish="previewFinish"
         :fabrication="components"
       />
     </div>

@@ -2,14 +2,12 @@
 import { useBoardModelPreview } from '../../composables/canvas/useBoardModelPreview'
 import { useTemplateRef } from 'vue'
 import type { BoardPackage } from '../../utils/boardPackage'
-import type { PreviewFinish } from '../../composables/canvas/usePreviewFinish'
 import type { Artwork } from '../../utils/artwork'
 const props = defineProps<{
   board: BoardPackage
   artwork: Artwork[]
   silk: boolean
   background: string
-  finish: PreviewFinish
   side: string
   fabrication: boolean
 }>()

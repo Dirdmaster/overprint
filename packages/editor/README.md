@@ -210,7 +210,3 @@ editor.setPlacementCellSize(5)
 Single-cell references centre the graphic and permit it to span adjacent cells. Ranges and named regions require the graphic to fit inside their rectangle. All resolved placements must fit the rectangular board bounds; inspect the board outline and holes separately. Region names are unique on each side and cannot look like cell references or ranges. `removePlacementRegion(id)` deletes a guide.
 
 Documents retain optional `placement: { cellSize, regions }` metadata, independently of artwork. Older documents load with defaults. New board imports reset guides; same-bounds board refresh preserves them. Grid visibility is local view state and does not modify the document. Guides never enter manufacturing ink or library artwork.
-
-### Printed colour and preview finish
-
-Board properties offer neutral Black (`#161616`), retain the earlier Green-black (`#202723`), and include a **Matte black** shortcut. Printed colour is artwork over white solder mask. The separate **3D surface finish** selector changes the board surface roughness between matte and gloss while keeping the artwork texture. Finish is illustrative local view state shared by a controller's canvas and properties parts. It is not saved in the composition, included in Undo or manufacturing output, or used to select a manufacturer's solder mask/finish.

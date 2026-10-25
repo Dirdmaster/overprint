@@ -1,5 +1,5 @@
 ---
-"@overprint/editor": minor
+"@overprint/editor": patch
 ---
 
-Add a neutral matte-black shortcut and separate local matte/gloss 3D preview controls from the printable background colour. Preserve existing green-black colours and manufacturing settings.
+Add Matte black as a neutral black swatch in the existing printed-background colour picker.

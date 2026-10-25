@@ -1,4 +1,3 @@
-import type { PreviewFinish } from './usePreviewFinish'
 import type { Ref } from 'vue'
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import type { BoardPackage } from '../../utils/boardPackage'
@@ -8,7 +7,7 @@ import { boardSurface } from '../../utils/boardSurface'
 import type { Object3D, Material, Mesh, WebGLRenderer, PerspectiveCamera, Texture, Group } from 'three'
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
-export const useBoardModelPreview = (props: Readonly<{ board: BoardPackage; artwork: Artwork[]; silk: boolean; background: string; finish: PreviewFinish; side: string; fabrication: boolean }>, host: Readonly<Ref<HTMLElement | null>>) => {
+export const useBoardModelPreview = (props: Readonly<{ board: BoardPackage; artwork: Artwork[]; silk: boolean; background: string; side: string; fabrication: boolean }>, host: Readonly<Ref<HTMLElement | null>>) => {
   const loading = ref(true)
   const error = ref('')
   let disposed = false
@@ -20,7 +19,6 @@ export const useBoardModelPreview = (props: Readonly<{ board: BoardPackage; artw
   let renderScene = () => {}
   let fitScene = () => {}
   let updateTextures = async () => {}
-  let updateFinish = () => {}
   let animationFrame: number | undefined
   let textureVersion = 0
   let updateTimer: ReturnType<typeof setTimeout> | undefined
@@ -102,14 +100,10 @@ export const useBoardModelPreview = (props: Readonly<{ board: BoardPackage; artw
         const uv = geometry.getAttribute('uv')
         for (let index = 0; index < positions.count; index++) uv.setXY(index, (positions.getX(index) - x) / width, 1 - (positions.getY(index) - y) / height)
         geometry.rotateX(Math.PI / 2); geometry.translate(0, side === 'front' ? thickness : 0, 0)
-        const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0, roughness: props.finish === 'gloss' ? 0.2 : 0.95 })
+        const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
         group!.add(new THREE.Mesh(geometry, material))
         return material
       })
-      updateFinish = () => {
-        surfaces.forEach(material => { material.roughness = props.finish === 'gloss' ? 0.2 : 0.95 })
-        renderScene()
-      }
       group.position.set(-x - width / 2, -thickness / 2, -y - height / 2)
       collect(group)
       scene.add(new THREE.HemisphereLight('#ffffff', '#7c836e', 2.2))
@@ -194,7 +188,6 @@ export const useBoardModelPreview = (props: Readonly<{ board: BoardPackage; artw
       if (!disposed) { loading.value = false; renderScene() }
     } catch (cause) { if (!disposed) { loading.value = false; error.value = cause instanceof Error ? cause.message : '3D preview is unavailable on this device.'; disposeScene() } }
   })
-  watch(() => props.finish, () => updateFinish())
   watch(() => props.side, () => fitScene())
   watch(() => [props.artwork, props.silk, props.background, props.fabrication], () => {
     clearTimeout(updateTimer)
