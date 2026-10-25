@@ -36,6 +36,7 @@ describe('viewed-side placement coordinates', () => {
     const region = {id:'r',name:'Logo',side:'front' as const,x:12,y:30,width:5,height:5}
     expect(() => validatePlacement({cellSize:0,regions:[]},bounds)).toThrow()
     expect(() => validatePlacement({cellSize:5,regions:[{...region,name:'A1'}]},bounds)).toThrow()
+    expect(() => validatePlacement({cellSize:5,regions:[{...region,name:'A 1'}]},bounds)).toThrow()
     expect(() => validatePlacement({cellSize:5,regions:[region,{...region,id:'s',name:'logo'}]},bounds)).toThrow()
     expect(() => validatePlacement({cellSize:5,regions:[{...region,x:0}]},bounds)).toThrow()
     expect(validatePlacement({cellSize:5,regions:[region,{...region,id:'s',side:'back'}]},bounds).regions).toHaveLength(2)

@@ -11,7 +11,7 @@ export const validatePlacement = (value: unknown, bounds: PlacementBounds): Plac
   if (!p || !finite(p.cellSize) || p.cellSize < .5 || p.cellSize > 1000 || !Array.isArray(p.regions) || p.regions.length > 100) throw new Error('Invalid placement guides.')
   const names = new Set<string>(), ids = new Set<string>()
   for (const region of p.regions) {
-    if (!region || !['front', 'back'].includes(region.side) || typeof region.id !== 'string' || !region.id || ids.has(region.id) || typeof region.name !== 'string' || !region.name.trim() || region.name.length > 80 || /^[A-Z]+[1-9]\d*(?:\s*[:-]\s*[A-Z]+[1-9]\d*)?$/i.test(region.name.trim()) || !['x','y','width','height'].every(key => finite(region[key as keyof PlacementBounds])) || !containsPlacement(bounds, region)) throw new Error('Invalid placement region. Use a unique name and a rectangle inside the board bounds.')
+    if (!region || !['front', 'back'].includes(region.side) || typeof region.id !== 'string' || !region.id || ids.has(region.id) || typeof region.name !== 'string' || !region.name.trim() || region.name.length > 80 || /^[A-Z]+[1-9]\d*(?:\s*[:-]\s*[A-Z]+[1-9]\d*)?$/i.test(region.name.replace(/\s/g, '')) || !['x','y','width','height'].every(key => finite(region[key as keyof PlacementBounds])) || !containsPlacement(bounds, region)) throw new Error('Invalid placement region. Use a unique name and a rectangle inside the board bounds.')
     const name = `${region.side}:${region.name.trim().toLowerCase()}`
     if (names.has(name)) throw new Error('Region names must be unique on each side.')
     names.add(name); ids.add(region.id)
