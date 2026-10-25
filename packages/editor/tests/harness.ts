@@ -1,3 +1,4 @@
+import { renderInk } from '../../../apps/web/app/utils/manufacturingZip'
 import { createEditor, registerEditor, createEditorHistory, readBoard, exportManufacturingZip } from '../dist/editor.js'
 registerEditor()
 const board = { name: 'Interaction test', bounds: { x: 0, y: 0, width: 40, height: 30 },
@@ -30,4 +31,4 @@ if (parts) {
   document.body.append(output)
   controllers[0].subscribeState(state => { output.textContent = state.activeTool })
 }
-Object.assign(window, { controllers, createEditorHistory, readBoard, exportManufacturingZip })
+Object.assign(window, { controllers, renderInk, createEditorHistory, readBoard, exportManufacturingZip })

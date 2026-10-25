@@ -13,6 +13,8 @@ import BoardModelPreview from '../board/BoardModelPreview.vue'
 import BoardViewControls from '../board/BoardViewControls.vue'
 import BoardReference from '../board/BoardReference.vue'
 import BoardZoomControls from '../board/BoardZoomControls.vue'
+import PlacementGridOverlay from '../board/PlacementGridOverlay.vue'
+import PlacementGridControls from '../board/PlacementGridControls.vue'
 import BoardInspector from './BoardInspector.vue'
 import CanvasTools from './CanvasTools.vue'
 import { ref, computed, watch, onMounted, onBeforeUnmount, useTemplateRef, useId } from 'vue'
@@ -252,6 +254,7 @@ const focusCanvas = (event: PointerEvent) => {
       ref="viewport"
       class="relative min-h-128 min-w-0 flex-1 overflow-hidden md:min-h-0"
     >
+      <PlacementGridControls v-if="!modelView" />
       <CanvasTools
         :tools="ui.tools"
         :orientation="ui.orientation"
@@ -372,6 +375,7 @@ const focusCanvas = (event: PointerEvent) => {
             @error="graphicError = $event"
           />
         </g>
+        <PlacementGridOverlay />
       </svg>
       <BoardModelPreview
         v-if="modelView"
