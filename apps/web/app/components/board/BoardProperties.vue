@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import ColorSwatchPicker from '../color/ColorSwatchPicker.vue'
+import { useId } from 'vue'
+import { usePreviewFinish } from '../../composables/canvas/usePreviewFinish'
 import { LockKeyhole } from '@lucide/vue'
 import type { BoardPackage } from '../../utils/boardPackage'
 
 defineProps<{ board: BoardPackage }>()
 const mask = defineModel<string>('mask', { required: true })
+const finish = usePreviewFinish()
+const finishId = useId()
+const matteBlack = () => {
+  mask.value = '#161616'
+  finish.value = 'matte'
+}
 const presets = [
-  { name: 'Black', color: '#202723' },
+  { name: 'Black', color: '#161616' },
+  { name: 'Green-black', color: '#202723' },
   { name: 'White', color: '#ebece5' },
   { name: 'Green', color: '#185c39' },
   { name: 'Blue', color: '#214b82' },
@@ -61,7 +70,7 @@ const presets = [
     <div class="mt-6 border-t border-line pt-4">
       <h3 class="mb-4 font-medium">Preview</h3>
       <div class="flex items-center justify-between gap-2">
-        <span>Background</span>
+        <span>Printed colour</span>
         <ColorSwatchPicker
           v-model="mask"
           label="Printed background"
@@ -70,6 +79,28 @@ const presets = [
         />
       </div>
       <p class="mt-2 text-xs text-muted">Printed over white solder mask.</p>
+      <div class="mt-4 flex items-center justify-between gap-2">
+        <label :for="finishId">3D surface finish</label>
+        <select
+          :id="finishId"
+          v-model="finish"
+          aria-label="3D surface finish"
+          class="rounded-md border border-line bg-soft px-2 py-1.5"
+        >
+          <option value="matte">Matte</option>
+          <option value="gloss">Gloss</option>
+        </select>
+      </div>
+      <button
+        class="mt-3 rounded-md border border-line bg-soft px-3 py-2"
+        :aria-pressed="mask.toLowerCase() === '#161616' && finish === 'matte'"
+        @click="matteBlack"
+      >
+        Matte black
+      </button>
+      <p class="mt-2 text-xs text-muted">
+        Finish affects the 3D preview only. It does not select a manufacturing finish.
+      </p>
     </div>
   </section>
 </template>
