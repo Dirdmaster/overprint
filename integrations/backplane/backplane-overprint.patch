@@ -1,7 +1,7 @@
 From 915d55247788f0a54a4311f56f03ec53976e27e2 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:48:50 +0100
-Subject: [PATCH 1/5] feat(overprint): add authenticated board and artwork
+Subject: [PATCH 01/11] feat(overprint): add authenticated board and artwork
  storage
 
 ---
@@ -258,7 +258,7 @@ index 0000000..cf7e582
 From 168d51ac16159cac81911c4bbfe39cbe70b21edd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:54:19 +0100
-Subject: [PATCH 2/5] fix(overprint): require pairing for artwork file
+Subject: [PATCH 02/11] fix(overprint): require pairing for artwork file
  operations
 
 ---
@@ -311,7 +311,7 @@ index eaa1a7b..4e350d3 100644
 From f7ebf4d3441ccd6e0c6bd662eff860588a3c8232 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:18 +0100
-Subject: [PATCH 3/5] fix(overprint): move filesystem work off the hub thread
+Subject: [PATCH 03/11] fix(overprint): move filesystem work off the hub thread
 
 ---
  src/server/effects/overprint.js | 39 +++++++++++++++++++++++++++++++--
@@ -409,7 +409,7 @@ index cf7e582..61e4eaa 100644
 From e1fb5f3c06d819cd753be98d6299238bb8c07428 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 4/5] feat(overprint): embed the artwork editor in the
+Subject: [PATCH 04/11] feat(overprint): embed the artwork editor in the
  workspace
 
 ---
@@ -972,7 +972,7 @@ index 0000000..2e2202d
 From a6112fe81cd653df785ee8d94aa82c95fd26f72b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 5/5] docs(overprint): explain local builds and integration
+Subject: [PATCH 05/11] docs(overprint): explain local builds and integration
  limits
 
 ---
@@ -1064,6 +1064,1086 @@ index 0000000..38cb6cf
 +Manufacturing ZIP generation is exposed by the editor package, but raw PCB imports lack native Gerbers/drills, so this host cannot manufacture from them. The same-origin Google Fonts endpoints are not configured yet; existing frozen text outlines render, while creating/editing font-based text requires that service. Physical print compatibility is not established by this integration.
 +
 +The v0.12.3 upstream `PROOF.bend` fails parsing with the pinned Bend 2.0.36 at its late `CONTENTEQ` import. The unmodified baseline reproduces the same failure. Record that limitation alongside targeted root typechecks and workflow results; do not report the full proof gate as passed.
+-- 
+2.50.1 (Apple Git-155)
+
+
+From a90160ed4671e373f175a5827f9c910462c8f066 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 18:36:44 +0100
+Subject: [PATCH 06/11] feat(overprint): bridge MCP tools to live editor
+ sessions
+
+---
+ src/core/mcp.bend               | 12 ++++-
+ src/server/effects/overprint.js | 90 ++++++++++++++++++++++++++++++++-
+ src/server/overprint.bend       |  6 ++-
+ src/server/server.bend          | 40 ++++++++++++---
+ test/overprint/broker-mcp.ts    | 44 ++++++++++++++++
+ test/overprint/broker.test.cjs  | 68 +++++++++++++++++++++++++
+ 6 files changed, 248 insertions(+), 12 deletions(-)
+ create mode 100644 test/overprint/broker-mcp.ts
+ create mode 100644 test/overprint/broker.test.cjs
+
+diff --git a/src/core/mcp.bend b/src/core/mcp.bend
+index a05f021..9990007 100644
+--- a/src/core/mcp.bend
++++ b/src/core/mcp.bend
+@@ -774,6 +774,16 @@ def Mcp.mail.tools() -> List<&2, J.Json>:
+    Tool.def("mail_snooze", "Snooze a conversation until a time; the minute tick reopens it unread.", [Tool.prop("conv", "string", "Conversation id."), Tool.prop("until", "number", "Unix time in seconds."), Tool.prop("in", "string", "Relative time, e.g. 20m or 2h.")], ["conv"]),
+    Tool.def("mail_done", "Mark a conversation done.", [Tool.prop("conv", "string", "Conversation id.")], ["conv"])]
+ 
++# Live artwork tools use millimetres in the board's own coordinates. A revision
++# comes from inspect, not the sidecar hash. Mutations are visible and undoable.
++def Mcp.overprint.tools() -> List<&2, J.Json>:
++  [Tool.def("overprint_inspect", "Inspect the live Overprint document in THIS thread. Open the board in its Overprint tab first. Returns revision, board bounds and artwork metadata. Never edits native KiCad files.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path.")], ["path"]),
++   Tool.def("overprint_add_svg", "Add SVG artwork through the live editor with Undo and normal sidecar saving. Inspect first; expected_revision must match. Coordinates and dimensions are millimetres in board coordinates. Returns saved status and new revision.",
++     [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("svg", "string", "Self-contained SVG source."), Tool.prop("name", "string", "Artwork label."), Tool.prop("x", "number", "Left X in mm."), Tool.prop("y", "number", "Top Y in mm."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("side", "string", "front or back.")], ["path", "expected_revision", "svg", "name", "x", "y", "width", "height", "side"]),
++   Tool.def("overprint_transform", "Move, resize or rotate live artwork by its inspect id. Inspect first. Applies through the editor with Undo and normal saving.",
++     [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect."), Tool.prop("x", "number", "Left X in mm."), Tool.prop("y", "number", "Top Y in mm."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("rotation", "number", "Optional rotation in degrees.")], ["path", "expected_revision", "id", "x", "y", "width", "height"]),
++   Tool.def("overprint_remove", "Remove live artwork by its inspect id, with Undo and normal saving. Inspect first and use its revision.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect.")], ["path", "expected_revision", "id"])]
++
+ def Mcp.tools() -> J.Json:
+   J.Json.obj([J.KV{"tools", J.Json.arr(List.append(&2, J.Json, [
+     Tool.def("orchestrator_capabilities",
+@@ -853,7 +863,7 @@ def Mcp.tools() -> J.Json:
+        Tool.prop("parent", "string", "The comment answered (an add that is a reply)."), Tool.prop("file", "string", "The board or schematic, from this thread's folder."),
+        Tool.prop("x", "number", "X in mm."), Tool.prop("y", "number", "Y in mm."), Tool.prop("layer", "string", "A board's layer (F.Cu, B.Silkscreen...)."),
+        Tool.prop("text", "string", "What the comment says.")], ["op"])]
+-    , List.append(&2, J.Json, Mcp.preview_tools(), List.append(&2, J.Json, Mcp.kicad_tools(), [Tool.def("permission_prompt", "Internal to Backplane: asks the user before a tool runs. Do not call it yourself.",
++    , List.append(&2, J.Json, List.append(&2, J.Json, Mcp.overprint.tools(), Mcp.preview_tools()), List.append(&2, J.Json, Mcp.kicad_tools(), [Tool.def("permission_prompt", "Internal to Backplane: asks the user before a tool runs. Do not call it yourself.",
+       [Tool.prop("tool_name", "string", "The tool."), Tool.prop("input", "object", "Its input."), Tool.prop("tool_use_id", "string", "The call.")], ["tool_name", "input"])]))))}])
+ 
+ def Mcp.mail.uber(+s: M.State, +thread: String) -> Bool:
+diff --git a/src/server/effects/overprint.js b/src/server/effects/overprint.js
+index 30c6396..31a5c85 100644
+--- a/src/server/effects/overprint.js
++++ b/src/server/effects/overprint.js
+@@ -123,7 +123,93 @@ function bp_overprint_dispatch(root, body) {
+     bp_overprint_worker.postMessage({id,root,body});
+   });
+ }
+-function bp_overprint_run(root,body,k) {
+-  return io_park_promise(bp_overprint_dispatch(root,body),k,result=>result);
++// This broker holds only bounded, ephemeral commands. Artwork always changes in
++// the renderer's controller and uses the normal guarded save operation.
++function bp_overprint_broker(config = {}) {
++  const leases = new Map();
++  const leaseMs = config.leaseMs ?? 30000, commandMs = config.commandMs ?? 15000, pollMs = config.pollMs ?? 20000;
++  const fail = (error, code = 409) => ({ok:false, code, error});
++  const validPath = p => typeof p === 'string' && p.endsWith('.kicad_pcb') && !p.startsWith('/') && !/[\\\x00-\x1f]/.test(p) && p.split('/').every(x=>x && !x.startsWith('.'));
++  const key = (root,thread,path) => JSON.stringify([root,thread,path]);
++  function finish(lease, result) {
++    const command=lease.command; if (!command) return;
++    lease.command=null; clearTimeout(command.timer); command.resolve(result);
++  }
++  function drop(k, reason) {
++    const lease=leases.get(k); if(!lease)return;
++    leases.delete(k); clearTimeout(lease.timer);
++    if(lease.poll){clearTimeout(lease.poll.timer);lease.poll.resolve(fail(reason));lease.poll=null;}
++    finish(lease,fail(reason));
++  }
++  function renew(k,lease){clearTimeout(lease.timer);lease.expires=Date.now()+leaseMs;lease.timer=setTimeout(()=>drop(k,'The editor connection expired. Reopen Overprint.'),leaseMs);lease.timer.unref?.();}
++  function deliver(lease){
++    if(!lease.poll || !lease.command || lease.command.delivered)return;
++    const poll=lease.poll, command=lease.command;lease.poll=null;clearTimeout(poll.timer);command.delivered=true;
++    poll.resolve({ok:true,command:{id:command.id,tool:command.tool,args:command.args,deadline:command.deadline}});
++  }
++  function validate(root,thread,input){
++    if(typeof root!=='string'||!require('node:path').isAbsolute(root)||!thread) return fail('Select a local project thread.',403);
++    if(!input || !validPath(input.path)) return fail('Use a project-relative .kicad_pcb path.',400);
++    return null;
++  }
++  async function http(root,thread,input){
++    const invalid=validate(root,thread,input);if(invalid)return invalid;
++    if(typeof input.client!=='string'|| !/^[a-zA-Z0-9-]{16,80}$/.test(input.client))return fail('Invalid editor owner.',400);
++    const k=key(root,thread,input.path);let lease=leases.get(k);
++    if(lease && lease.expires<=Date.now()){drop(k,'The editor connection expired.');lease=null;}
++    if(input.op==='connect'){
++      if(lease && lease.client!==input.client)return fail('This board already has a live editor in this thread.');
++      if(!lease){if(leases.size>=64)return fail('Too many open editors.',503);lease={client:input.client,poll:null,command:null};leases.set(k,lease);}
++      renew(k,lease);return {ok:true,lease_ms:leaseMs};
++    }
++    if(!lease || lease.client!==input.client)return fail('This editor does not own the live connection.');
++    if(input.op==='disconnect'){drop(k,'The editor closed. Reopen Overprint.');return {ok:true};}
++    renew(k,lease);
++    if(input.op==='reply'){
++      if(!lease.command || !lease.command.delivered || lease.command.id!==input.id || Date.now()>=lease.command.deadline)return fail('This command expired or was already answered.');
++      if(!input.result || typeof input.result!=='object' || Array.isArray(input.result) || typeof input.result.ok!=='boolean')return fail('Invalid editor result.',400);
++      if(Buffer.byteLength(JSON.stringify(input.result))>1024*1024)return fail('Editor result exceeds 1 MB.',413);
++      finish(lease,input.result);return {ok:true};
++    }
++    if(input.op!=='poll')return fail('Unknown broker operation.',400);
++    if(lease.poll)return fail('An editor poll is already waiting.');
++    return new Promise(resolve=>{const poll={resolve,timer:setTimeout(()=>{if(lease.poll!==poll)return;lease.poll=null;resolve({ok:true,command:null});},pollMs)};lease.poll=poll;deliver(lease);});
++  }
++  async function agent(root,thread,tool,args){
++    const invalid=validate(root,thread,args);if(invalid)return invalid;
++    if(!['overprint_inspect','overprint_add_svg','overprint_transform','overprint_remove'].includes(tool))return fail('Unknown artwork tool.',400);
++    if(Buffer.byteLength(JSON.stringify(args))>1024*1024)return fail('Artwork command exceeds 1 MB.',413);
++    if(tool!=='overprint_inspect' && (typeof args.expected_revision!=='string'||!args.expected_revision||args.expected_revision.length>256))return fail('Inspect the document and supply its expected_revision.',400);
++    if(tool==='overprint_add_svg'){
++      if(typeof args.svg!=='string'||!args.svg.trim()||typeof args.name!=='string'||args.name.length>200||!['front','back'].includes(args.side))return fail('Provide SVG, name and a front/back side.',400);
++    }
++    if(tool==='overprint_add_svg'||tool==='overprint_transform'){
++      if(!['x','y','width','height'].every(k=>typeof args[k]==='number'&&Number.isFinite(args[k])&&Math.abs(args[k])<=100000)||args.width<=0||args.height<=0)return fail('Provide finite millimetre coordinates and positive dimensions.',400);
++      if(args.rotation!==undefined&&(typeof args.rotation!=='number'||!Number.isFinite(args.rotation)))return fail('Invalid rotation.',400);
++    }
++    if((tool==='overprint_transform'||tool==='overprint_remove')&&(typeof args.id!=='string'||!args.id||args.id.length>256))return fail('Provide an artwork id from inspect.',400);
++    const k=key(root,thread,args.path),lease=leases.get(k);
++    if(!lease || lease.expires<=Date.now()){if(lease)drop(k,'The editor connection expired.');return fail('Open this board in the Overprint tab of this thread first.',503);}
++    if(lease.command)return fail('Another artwork command is in progress. Inspect again after it finishes.');
++    return new Promise(resolve=>{
++      const command={id:require('node:crypto').randomUUID(),tool,args,deadline:Date.now()+commandMs,resolve,delivered:false};
++      command.timer=setTimeout(()=>{if(lease.command===command)finish(lease,fail('The editor did not finish in time. Inspect before retrying.',504));},commandMs);
++      lease.command=command;deliver(lease);
++    });
++  }
++  return {http,agent,close(){for(const k of leases.keys())drop(k,'Broker closed.');},size(){return leases.size;}};
++}
++const bp_overprint_live = bp_overprint_broker();
++function bp_overprint_run(root,thread,body,k) {
++  let input;try{input=JSON.parse(body);}catch{return io_park_promise(Promise.resolve(JSON.stringify({ok:false,code:400,error:'Invalid JSON.'})),k,result=>result);}
++  const promise = ['connect','poll','reply','disconnect'].includes(input?.op)
++    ? bp_overprint_live.http(root,thread,input).then(JSON.stringify)
++    : bp_overprint_dispatch(root,body);
++  return io_park_promise(promise,k,result=>result);
++}
++function bp_overprint_agent(root,thread,tool,args,k){
++  let input;try{input=JSON.parse(args);}catch{input=null;}
++  return io_park_promise(bp_overprint_live.agent(root,thread,tool,input).then(JSON.stringify),k,result=>result);
+ }
+ io_eff(CID(Overprint.handle), bp_overprint_run);
++io_eff(CID(Overprint.agent), bp_overprint_agent);
+diff --git a/src/server/overprint.bend b/src/server/overprint.bend
+index 665595d..be1e340 100644
+--- a/src/server/overprint.bend
++++ b/src/server/overprint.bend
+@@ -2,5 +2,9 @@ import Base
+ 
+ # Board bytes and portable artwork documents stay outside the event log.
+ # The caller resolves the authenticated thread's root before entering IO.
+-def Overprint.handle(root: String, body: String) -> IO(String):
++def Overprint.handle(root: String, thread: String, body: String) -> IO(String):
++  import "./effects/overprint.js"
++
++# Tool requests can only enter through the authenticated MCP dispatcher.
++def Overprint.agent(root: String, thread: String, tool: String, args: String) -> IO(String):
+   import "./effects/overprint.js"
+diff --git a/src/server/server.bend b/src/server/server.bend
+index dc1d95c..d0ac730 100644
+--- a/src/server/server.bend
++++ b/src/server/server.bend
+@@ -4318,12 +4318,13 @@ def Skills.scan.k(+home: String, +cwd: String) -> IO(List<&2, AG.USkill>):
+   do IO<List<&2, AG.USkill>>:
+     us : List<&2, AG.USkill> <- Skills.dir(home ++ "/.claude/skills")
+     ps : List<&2, AG.USkill> <- Skills.dir(cwd ++ "/.claude/skills")
+-    exe : String <- H.Sys.exe_dir()
++    +exe : String <- H.Sys.exe_dir()
+     ks : List<&2, AG.USkill> <- Skills.dir(K.KiStack.dir(exe) ++ "/skills")
+-    return AG.USkill.merge(AG.USkill.merge(us, ps), ks)
++    os : List<&2, AG.USkill> <- Skills.dir(exe ++ "/web/overprint/skills")
++    return AG.USkill.merge(AG.USkill.merge(AG.USkill.merge(us, ps), ks), os)
+ 
+ # ~/.claude/skills, then <cwd>/.claude/skills (the user's win a clash),
+-# then KiStack's
++# then KiStack's, then the bundled Overprint skill
+ def Skills.scan(+cwd: String) -> IO(List<&2, AG.USkill>):
+   IO.bind(String, List<&2, AG.USkill>, Env.get("HOME", "/nonexistent"), home => Skills.scan.k(home, cwd))
+ 
+@@ -6208,7 +6209,7 @@ def Main.dirs(+kdir: String) -> List<&2, String>:
+ def Main.config(+user: String, +exe: String, args: List<String>, b: Boot) -> Cfg:
+   Boot{kdir, skills, rt, ms, mt, +fc, +me} = b
+   Main.args(args, Cfg{user ++ "/.backplane-bend", exe ++ "/web", "127.0.0.1", 3787,
+-    Q.Prompt.runtime("Backplane") ++ "\n\n" ++ Q.Prompt.mech(fc, me), Main.dirs(kdir), Main.version(), Net{True{}, False{}, "", ms, mt, rt, None{}, None{}, None{}, "", None{}, BN.Bn.empty(), False{}, "", fc, None{}}, TI.Tio.empty(False{}), Nil{}})
++    Q.Prompt.runtime("Backplane") ++ "\n\n" ++ Q.Prompt.mech(fc, me), List.append(&2, String, Main.dirs(kdir), [exe ++ "/web/overprint"]), Main.version(), Net{True{}, False{}, "", ms, mt, rt, None{}, None{}, None{}, "", None{}, BN.Bn.empty(), False{}, "", fc, None{}}, TI.Tio.empty(False{}), Nil{}})
+ 
+ def Sys.exe_dir.io() -> IO(String):
+   H.Sys.exe_dir()
+@@ -13390,14 +13391,14 @@ def Hub.bot.tshot(h: Hub, +arg: String, +reply: Chan(List<&2, U32>)) -> IO(Hub):
+ def Overprint.reply(+reply: Chan(List<&2, U32>), +text: String) -> IO(Unit):
+   Bot.answer(reply, W.Http.response.c("200 OK", "application/json", U.Utf8.encode(text), "no-store", ""))
+ 
+-def Overprint.job(root: String, body: String, +reply: Chan(List<&2, U32>)) -> IO(Unit):
+-  IO.bind(String, Unit, OPR.Overprint.handle(root, body), text => Overprint.reply(reply, text))
++def Overprint.job(root: String, thread: String, body: String, +reply: Chan(List<&2, U32>)) -> IO(Unit):
++  IO.bind(String, Unit, OPR.Overprint.handle(root, thread, body), text => Overprint.reply(reply, text))
+ 
+ def Hub.overprint(h: Hub, +arg: String, body: String, +reply: Chan(List<&2, U32>)) -> IO(Hub):
+   match h:
+     case Hub{+st, f, ls, cl, as, inbox, +cfg, note}:
+       do IO<Hub>:
+-        IO.spawn(Unit, Overprint.job(RVW.Rview.root(Cfg.home(cfg), st, AT.Att.unpct(W.Http.param(arg, "thread")), ""), body, reply))
++        IO.spawn(Unit, Overprint.job(RVW.Rview.root(Cfg.home(cfg), st, AT.Att.unpct(W.Http.param(arg, "thread")), ""), AT.Att.unpct(W.Http.param(arg, "thread")), body, reply))
+         return Hub{st, f, ls, cl, as, inbox, cfg, note}
+ 
+ def Hub.bot_http.page(i: Nat, h: Hub, +kind: String, +arg: String, +peer: String, +ts: String, +sig: String, +gh: String, +dl: String, +body: String,
+@@ -14689,12 +14690,35 @@ def Hub.mcp.route(pv: Bool, h: Hub, +thread: String, +o: J.Json, body: String, +
+     case False{}:
+       Hub.mcp.od(OR.Order.is(o), h, thread, o, body, reply, now)
+ 
++# Existing MCP identity, stale-generation, rules and charter guards run before
++# this dispatcher. The agent never supplies the project root or owning thread.
++def Overprint.is(+o: J.Json) -> Bool:
++  Bool.and(String.eq(J.Json.get_str(o, "method", ""), "tools/call"), String.starts_with(Gg.tool(o), "overprint_"))
++
++def Overprint.said(+text: String, +id: J.Json, +reply: Chan(String)) -> IO(Unit):
++  Gg.say(reply, id, J.Json.get_bool(Maybe.default(&2, J.Json, J.Json.parse(text), J.Null{}), "ok", False{}), text)
++
++def Overprint.agent.job(root: String, +thread: String, +o: J.Json, +reply: Chan(String)) -> IO(Unit):
++  IO.bind(String, Unit, OPR.Overprint.agent(root, thread, Gg.tool(o), J.Json.show(Gg.args(o))), text => Overprint.said(text, J.Json.get_obj(o, "id"), reply))
++
++def Hub.overprint.agent(h: Hub, +thread: String, +o: J.Json, +reply: Chan(String)) -> IO(Hub):
++  match h:
++    case Hub{+st, f, ls, cl, as, inbox, +cfg, note}:
++      do IO<Hub>:
++        IO.spawn(Unit, Overprint.agent.job(RVW.Rview.root(Cfg.home(cfg), st, thread, ""), thread, o, reply))
++        return Hub{st, f, ls, cl, as, inbox, cfg, note}
++
++def Hub.mcp.overprint(art: Bool, h: Hub, +thread: String, +o: J.Json, body: String, +reply: Chan(String), +now: Nat) -> IO(Hub):
++  match art:
++    case True{}: Hub.overprint.agent(h, thread, o, reply)
++    case False{}: Hub.mcp.route(Preview.is(o), h, thread, o, body, reply, now)
++
+ def Hub.mcp.ki(ki: Bool, h: Hub, +thread: String, +o: J.Json, body: String, +reply: Chan(String), +now: Nat) -> IO(Hub):
+   match ki:
+     case True{}:
+       Hub.kicad_ipc(h, thread, o, reply)
+     case False{}:
+-      Hub.mcp.route(Preview.is(o), h, thread, o, body, reply, now)
++      Hub.mcp.overprint(Overprint.is(o), h, thread, o, body, reply, now)
+ 
+ def Hub.mcp.tr(tr: Bool, h: Hub, +thread: String, +o: J.Json, body: String, +reply: Chan(String), +now: Nat) -> IO(Hub):
+   match tr:
+diff --git a/test/overprint/broker-mcp.ts b/test/overprint/broker-mcp.ts
+new file mode 100644
+index 0000000..41049e7
+--- /dev/null
++++ b/test/overprint/broker-mcp.ts
+@@ -0,0 +1,44 @@
++// Exercise the real hub's MCP dispatcher and authenticated renderer transport.
++// Run only against the isolated Overprint development profile; no file writes.
++import {readFileSync} from 'node:fs';
++import {createHmac,randomUUID} from 'node:crypto';
++import assert from 'node:assert/strict';
++const [base,home,thread]=process.argv.slice(2);
++if(!base?.startsWith('http://127.0.0.1:')||!home?.startsWith('/private/tmp/')||!thread)throw Error('Provide isolated localhost origin, /private/tmp profile and its idle thread.');
++const token=readFileSync(home+'/token','utf8').trim();
++const client=randomUUID(),path='broker-contract.kicad_pcb';
++const key=createHmac('sha256',token).update('mcp\n'+thread).digest('hex');
++let sequence=0;
++const rpc=async(method:string,params={})=>{
++ const response=await fetch(`${base}/mcp/${encodeURIComponent(thread)}?k=${key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++sequence,method,params})});
++ assert.equal(response.status,200);return await response.json() as any;
++};
++const mcp=async(name:string,args={})=>{
++ const result=await rpc('tools/call',{name,arguments:{path,...args}});
++ assert.ok(result.result?.content,JSON.stringify(result));
++ return {error:result.result.isError,body:JSON.parse(result.result.content[0].text)};
++};
++const http=async(op:string,extra={})=>{
++ const response=await fetch(`${base}/overprint?thread=${encodeURIComponent(thread)}`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({op,path,client,...extra})});
++ assert.equal(response.status,200);return await response.json() as any;
++};
++const listed=await rpc('tools/list');
++for(const name of ['overprint_inspect','overprint_add_svg','overprint_transform','overprint_remove'])assert.ok(listed.result.tools.some((tool:any)=>tool.name===name));
++assert.equal((await mcp('overprint_inspect')).error,true);
++assert.equal((await http('connect')).ok,true);
++try{
++ const pending=mcp('overprint_inspect'), delivered=await http('poll');
++ assert.equal(delivered.command.tool,'overprint_inspect');assert.equal(delivered.command.args.path,path);
++ assert.equal((await http('reply',{id:delivered.command.id,result:{ok:true,revision:'contract:1',board:{bounds:{x:0,y:0,width:20,height:20}},artwork:[]}})).ok,true);
++ assert.equal((await pending).body.revision,'contract:1');
++ const args={expected_revision:'contract:1',svg:'<svg xmlns="http://www.w3.org/2000/svg"/>',name:'contract',x:1,y:2,width:3,height:4,side:'front'};
++ const mutation=mcp('overprint_add_svg',args), command=(await http('poll')).command;
++ assert.equal(command.tool,'overprint_add_svg');assert.equal(command.args.expected_revision,args.expected_revision);
++ await http('reply',{id:command.id,result:{ok:false,error:'Revision changed. Inspect again.',code:409}});
++ assert.equal((await mutation).error,true);
++ assert.equal((await mcp('overprint_remove',{id:'art'})).error,true);
++ const forwarded=mcp('overprint_inspect',{root:'/tmp/untrusted-root',thread:'untrusted-thread'});
++ const fixed=(await http('poll')).command;assert.equal(fixed.tool,'overprint_inspect');
++ await http('reply',{id:fixed.id,result:{ok:true,revision:'contract:2'}});assert.equal((await forwarded).body.revision,'contract:2');
++ console.log('PASS: MCP advertisement, live dispatch, identity binding, renderer errors and mutation revision validation');
++}finally{await http('disconnect');}
+diff --git a/test/overprint/broker.test.cjs b/test/overprint/broker.test.cjs
+new file mode 100644
+index 0000000..f9e6732
+--- /dev/null
++++ b/test/overprint/broker.test.cjs
+@@ -0,0 +1,68 @@
++const {test}=require('node:test');
++const assert=require('node:assert/strict');
++const fs=require('node:fs');
++const vm=require('node:vm');
++const source=fs.readFileSync('src/server/effects/overprint.js','utf8');
++const context={require,Buffer,setTimeout,clearTimeout,Overprint:{handle:'handle',agent:'agent'},io_eff(){},CID(){}};
++vm.createContext(context);vm.runInContext(source,context);
++const board='board.kicad_pcb', client='11111111-2222-3333-4444-555555555555';
++const create=(config={})=>context.bp_overprint_broker({leaseMs:1000,pollMs:30,commandMs:100,...config});
++const http=(b,op,extra={},root='/tmp/project',thread='thread')=>b.http(root,thread,{op,path:board,client,...extra});
++const call=(b,tool='overprint_inspect',args={},root='/tmp/project',thread='thread')=>b.agent(root,thread,tool,{path:board,...args});
++test('live inspection dispatches once, accepts only owning reply and returns editor result',async()=>{
++ const b=create();try{
++  assert.equal((await http(b,'connect')).ok,true);
++  const poll=http(b,'poll'), result=call(b);const delivered=await poll;
++  assert.equal(delivered.command.tool,'overprint_inspect');assert.ok(delivered.command.deadline>Date.now());
++  assert.equal((await http(b,'reply',{id:delivered.command.id,client:'other-owner-111111',result:{ok:true}})).ok,false);
++  assert.equal((await http(b,'poll')).command,null);
++  const reply={ok:true,revision:'session:1',artwork:[]};
++  assert.equal((await http(b,'reply',{id:delivered.command.id,result:reply})).ok,true);
++  assert.deepEqual(await result,reply);
++  assert.equal((await http(b,'reply',{id:delivered.command.id,result:reply})).ok,false);
++ }finally{b.close();}
++});
++test('queue delivery, isolation, exclusive lease and one in-flight request',async()=>{
++ const b=create();try{
++  await http(b,'connect');
++  assert.equal((await http(b,'connect',{client:'another-client-111111'})).ok,false);
++  assert.equal((await call(b,'overprint_inspect',{},'/tmp/other')).ok,false);
++  assert.equal((await call(b,'overprint_inspect',{},'/tmp/project','other')).ok,false);
++  const result=call(b);assert.equal((await call(b)).ok,false);
++  const {command}=await http(b,'poll');assert.ok(command);
++  await http(b,'reply',{id:command.id,result:{ok:true,revision:'r'}});assert.equal((await result).ok,true);
++ }finally{b.close();}
++});
++test('disconnect and expiration clean pending commands, polls and ownership',async()=>{
++ const b=create({leaseMs:25,commandMs:100,pollMs:100});try{
++  await http(b,'connect');const pending=call(b);await http(b,'disconnect');assert.equal((await pending).ok,false);assert.equal(b.size(),0);
++  await http(b,'connect');const poll=http(b,'poll');assert.equal((await poll).ok,false);assert.equal(b.size(),0);
++  assert.equal((await http(b,'connect',{client:'another-client-111111'})).ok,true);
++ }finally{b.close();}
++});
++test('deadline refuses late replies and allows a new command without redelivery',async()=>{
++ const b=create({commandMs:20});try{
++  await http(b,'connect');const pending=call(b);const {command}=await http(b,'poll');assert.equal((await pending).code,504);
++  assert.equal((await http(b,'reply',{id:command.id,result:{ok:true}})).ok,false);
++  assert.equal((await http(b,'poll')).command,null);
++  const next=call(b);await http(b,'disconnect');assert.equal((await next).ok,false);
++ }finally{b.close();}
++});
++test('invalid mutations, traversal and excessive payload never enter the editor',async()=>{
++ const b=create();try{
++  await http(b,'connect');
++  for(const path of ['../board.kicad_pcb','/board.kicad_pcb','.git/board.kicad_pcb','a\\board.kicad_pcb'])assert.equal((await call(b,'overprint_inspect',{path})).ok,false);
++  assert.equal((await call(b,'overprint_remove',{id:'art'})).code,400);
++  assert.equal((await call(b,'overprint_transform',{expected_revision:'r',id:'art',x:0,y:0,width:-1,height:2})).code,400);
++  assert.equal((await call(b,'overprint_add_svg',{expected_revision:'r',svg:'x'.repeat(1024*1024),name:'flag',side:'front',x:0,y:0,width:2,height:2})).code,413);
++  assert.equal((await http(b,'poll')).command,null);
++ }finally{b.close();}
++});
++test('valid mutation transports its revision and geometry without touching storage',async()=>{
++ const b=create();try{
++  await http(b,'connect');const args={expected_revision:'session:2',svg:'<svg/>',name:'Swiss flag',side:'front',x:1,y:2,width:10,height:10};
++  const pending=call(b,'overprint_add_svg',args);const {command}=await http(b,'poll');
++  assert.equal(command.args.expected_revision,'session:2');assert.equal(command.args.width,10);
++  await http(b,'reply',{id:command.id,result:{ok:true,id:'art',revision:'session:3',saved:true}});assert.equal((await pending).saved,true);
++ }finally{b.close();}
++});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From c09605bb0f96ec35176472d43148c55544805b0e Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 18:36:56 +0100
+Subject: [PATCH 07/11] fix(overprint): accept partial artwork transforms
+
+---
+ src/core/mcp.bend               |  4 ++--
+ src/server/effects/overprint.js | 10 +++++++---
+ test/overprint/broker.test.cjs  | 11 +++++++++++
+ 3 files changed, 20 insertions(+), 5 deletions(-)
+
+diff --git a/src/core/mcp.bend b/src/core/mcp.bend
+index 9990007..f534997 100644
+--- a/src/core/mcp.bend
++++ b/src/core/mcp.bend
+@@ -780,8 +780,8 @@ def Mcp.overprint.tools() -> List<&2, J.Json>:
+   [Tool.def("overprint_inspect", "Inspect the live Overprint document in THIS thread. Open the board in its Overprint tab first. Returns revision, board bounds and artwork metadata. Never edits native KiCad files.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path.")], ["path"]),
+    Tool.def("overprint_add_svg", "Add SVG artwork through the live editor with Undo and normal sidecar saving. Inspect first; expected_revision must match. Coordinates and dimensions are millimetres in board coordinates. Returns saved status and new revision.",
+      [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("svg", "string", "Self-contained SVG source."), Tool.prop("name", "string", "Artwork label."), Tool.prop("x", "number", "Left X in mm."), Tool.prop("y", "number", "Top Y in mm."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("side", "string", "front or back.")], ["path", "expected_revision", "svg", "name", "x", "y", "width", "height", "side"]),
+-   Tool.def("overprint_transform", "Move, resize or rotate live artwork by its inspect id. Inspect first. Applies through the editor with Undo and normal saving.",
+-     [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect."), Tool.prop("x", "number", "Left X in mm."), Tool.prop("y", "number", "Top Y in mm."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("rotation", "number", "Optional rotation in degrees.")], ["path", "expected_revision", "id", "x", "y", "width", "height"]),
++   Tool.def("overprint_transform", "Move, resize or rotate live artwork by its inspect id. Supply at least one of x, y, width, height or rotation; omitted fields stay unchanged. Inspect first. Applies through the editor with Undo and normal saving.",
++     [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect."), Tool.prop("x", "number", "Left X in mm."), Tool.prop("y", "number", "Top Y in mm."), Tool.prop("width", "number", "Width in mm."), Tool.prop("height", "number", "Height in mm."), Tool.prop("rotation", "number", "Optional rotation in degrees.")], ["path", "expected_revision", "id"]),
+    Tool.def("overprint_remove", "Remove live artwork by its inspect id, with Undo and normal saving. Inspect first and use its revision.", [Tool.prop("path", "string", "Project-relative .kicad_pcb path."), Tool.prop("expected_revision", "string", "Revision from inspect."), Tool.prop("id", "string", "Artwork id from inspect.")], ["path", "expected_revision", "id"])]
+ 
+ def Mcp.tools() -> J.Json:
+diff --git a/src/server/effects/overprint.js b/src/server/effects/overprint.js
+index 31a5c85..d563bdb 100644
+--- a/src/server/effects/overprint.js
++++ b/src/server/effects/overprint.js
+@@ -181,11 +181,15 @@ function bp_overprint_broker(config = {}) {
+     if(Buffer.byteLength(JSON.stringify(args))>1024*1024)return fail('Artwork command exceeds 1 MB.',413);
+     if(tool!=='overprint_inspect' && (typeof args.expected_revision!=='string'||!args.expected_revision||args.expected_revision.length>256))return fail('Inspect the document and supply its expected_revision.',400);
+     if(tool==='overprint_add_svg'){
+-      if(typeof args.svg!=='string'||!args.svg.trim()||typeof args.name!=='string'||args.name.length>200||!['front','back'].includes(args.side))return fail('Provide SVG, name and a front/back side.',400);
++      if(typeof args.svg!=='string'||!args.svg.trim()||typeof args.name!=='string'||!args.name.trim()||args.name.length>200||!['front','back'].includes(args.side))return fail('Provide SVG, name and a front/back side.',400);
+     }
+     if(tool==='overprint_add_svg'||tool==='overprint_transform'){
+-      if(!['x','y','width','height'].every(k=>typeof args[k]==='number'&&Number.isFinite(args[k])&&Math.abs(args[k])<=100000)||args.width<=0||args.height<=0)return fail('Provide finite millimetre coordinates and positive dimensions.',400);
+-      if(args.rotation!==undefined&&(typeof args.rotation!=='number'||!Number.isFinite(args.rotation)))return fail('Invalid rotation.',400);
++      const fields=['x','y','width','height','rotation'];
++      const supplied=fields.filter(k=>args[k]!==undefined);
++      if(tool==='overprint_add_svg'&&!['x','y','width','height'].every(k=>args[k]!==undefined))return fail('Provide millimetre coordinates and dimensions.',400);
++      if(tool==='overprint_transform'&&!supplied.length)return fail('Provide at least one transform field.',400);
++      if(!supplied.every(k=>typeof args[k]==='number'&&Number.isFinite(args[k])&&Math.abs(args[k])<100000))return fail('Provide finite coordinates, dimensions and rotation below 100000.',400);
++      if((args.width!==undefined&&args.width<=0)||(args.height!==undefined&&args.height<=0))return fail('Dimensions must be positive.',400);
+     }
+     if((tool==='overprint_transform'||tool==='overprint_remove')&&(typeof args.id!=='string'||!args.id||args.id.length>256))return fail('Provide an artwork id from inspect.',400);
+     const k=key(root,thread,args.path),lease=leases.get(k);
+diff --git a/test/overprint/broker.test.cjs b/test/overprint/broker.test.cjs
+index f9e6732..a9bf744 100644
+--- a/test/overprint/broker.test.cjs
++++ b/test/overprint/broker.test.cjs
+@@ -66,3 +66,14 @@ test('valid mutation transports its revision and geometry without touching stora
+   await http(b,'reply',{id:command.id,result:{ok:true,id:'art',revision:'session:3',saved:true}});assert.equal((await pending).saved,true);
+  }finally{b.close();}
+ });
++test('partial transforms accept a single field and reject empty or out-of-range changes',async()=>{
++ const b=create();try{
++  await http(b,'connect');
++  assert.equal((await call(b,'overprint_transform',{expected_revision:'r',id:'art'})).code,400);
++  assert.equal((await call(b,'overprint_transform',{expected_revision:'r',id:'art',x:100000})).code,400);
++  const pending=call(b,'overprint_transform',{expected_revision:'r',id:'art',rotation:90});
++  const {command}=await http(b,'poll');assert.equal(command.args.rotation,90);assert.equal(command.args.x,undefined);
++  await http(b,'reply',{id:command.id,result:{ok:true,revision:'next',saved:true}});assert.equal((await pending).saved,true);
++  assert.equal((await call(b,'overprint_add_svg',{expected_revision:'r',svg:'<svg/>',name:' ',side:'front',x:1,y:2,width:3,height:4})).code,400);
++ }finally{b.close();}
++});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From bceb1140f910176a78b415a5bcdf47ea3adda2c3 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 18:38:50 +0100
+Subject: [PATCH 08/11] fix(overprint): renew editor ownership before command
+ delivery
+
+---
+ src/server/effects/overprint.js | 13 ++++++++++---
+ test/overprint/broker.test.cjs  | 19 +++++++++++++++++++
+ 2 files changed, 29 insertions(+), 3 deletions(-)
+
+diff --git a/src/server/effects/overprint.js b/src/server/effects/overprint.js
+index d563bdb..517ece0 100644
+--- a/src/server/effects/overprint.js
++++ b/src/server/effects/overprint.js
+@@ -142,9 +142,16 @@ function bp_overprint_broker(config = {}) {
+     finish(lease,fail(reason));
+   }
+   function renew(k,lease){clearTimeout(lease.timer);lease.expires=Date.now()+leaseMs;lease.timer=setTimeout(()=>drop(k,'The editor connection expired. Reopen Overprint.'),leaseMs);lease.timer.unref?.();}
+-  function deliver(lease){
++  function deliver(k,lease){
+     if(!lease.poll || !lease.command || lease.command.delivered)return;
++    // A poll may have waited almost 20 seconds. Give the renderer a fresh
++    // ownership window before delivering its command, and never advertise a
++    // deadline beyond that window (also true with shorter test lease timings).
++    renew(k,lease);
+     const poll=lease.poll, command=lease.command;lease.poll=null;clearTimeout(poll.timer);command.delivered=true;
++    command.deadline=Math.min(command.deadline,lease.expires);
++    clearTimeout(command.timer);
++    command.timer=setTimeout(()=>{if(lease.command===command)finish(lease,fail('The editor did not finish in time. Inspect before retrying.',504));},Math.max(0,command.deadline-Date.now()));
+     poll.resolve({ok:true,command:{id:command.id,tool:command.tool,args:command.args,deadline:command.deadline}});
+   }
+   function validate(root,thread,input){
+@@ -173,7 +180,7 @@ function bp_overprint_broker(config = {}) {
+     }
+     if(input.op!=='poll')return fail('Unknown broker operation.',400);
+     if(lease.poll)return fail('An editor poll is already waiting.');
+-    return new Promise(resolve=>{const poll={resolve,timer:setTimeout(()=>{if(lease.poll!==poll)return;lease.poll=null;resolve({ok:true,command:null});},pollMs)};lease.poll=poll;deliver(lease);});
++    return new Promise(resolve=>{const poll={resolve,timer:setTimeout(()=>{if(lease.poll!==poll)return;lease.poll=null;resolve({ok:true,command:null});},pollMs)};lease.poll=poll;deliver(k,lease);});
+   }
+   async function agent(root,thread,tool,args){
+     const invalid=validate(root,thread,args);if(invalid)return invalid;
+@@ -198,7 +205,7 @@ function bp_overprint_broker(config = {}) {
+     return new Promise(resolve=>{
+       const command={id:require('node:crypto').randomUUID(),tool,args,deadline:Date.now()+commandMs,resolve,delivered:false};
+       command.timer=setTimeout(()=>{if(lease.command===command)finish(lease,fail('The editor did not finish in time. Inspect before retrying.',504));},commandMs);
+-      lease.command=command;deliver(lease);
++      lease.command=command;deliver(k,lease);
+     });
+   }
+   return {http,agent,close(){for(const k of leases.keys())drop(k,'Broker closed.');},size(){return leases.size;}};
+diff --git a/test/overprint/broker.test.cjs b/test/overprint/broker.test.cjs
+index a9bf744..fece098 100644
+--- a/test/overprint/broker.test.cjs
++++ b/test/overprint/broker.test.cjs
+@@ -77,3 +77,22 @@ test('partial transforms accept a single field and reject empty or out-of-range
+   assert.equal((await call(b,'overprint_add_svg',{expected_revision:'r',svg:'<svg/>',name:' ',side:'front',x:1,y:2,width:3,height:4})).code,400);
+  }finally{b.close();}
+ });
++test('a command delivered near the end of a long poll gets renewed ownership',async()=>{
++ const b=create({leaseMs:120,pollMs:150,commandMs:100});try{
++  await http(b,'connect');const poll=http(b,'poll');
++  await new Promise(resolve=>setTimeout(resolve,80));
++  const pending=call(b), {command}=await poll;assert.ok(command);
++  await new Promise(resolve=>setTimeout(resolve,60));
++  const result={ok:true,revision:'renewed'};
++  assert.equal((await http(b,'reply',{id:command.id,result})).ok,true);
++  assert.equal((await pending).revision,'renewed');
++ }finally{b.close();}
++});
++test('advertised deadlines never exceed the renewed ownership window',async()=>{
++ const b=create({leaseMs:40,commandMs:100});try{
++  await http(b,'connect');const pending=call(b);const {command}=await http(b,'poll');
++  assert.ok(command.deadline<=Date.now()+40);
++  assert.equal((await pending).ok,false);
++  assert.equal((await http(b,'reply',{id:command.id,result:{ok:true}})).ok,false);
++ }finally{b.close();}
++});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 6eb973c6b394c4a879db55dea0acf38d2785f83f Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 18:52:28 +0100
+Subject: [PATCH 09/11] fix(overprint): read large artwork HTTP bodies without
+ recursion
+
+---
+ src/server/server.bend           | 23 +++++++++++++++++++----
+ test/overprint/broker-mcp.ts     |  6 ++++++
+ test/overprint/large-body-mcp.ts | 25 +++++++++++++++++++++++++
+ 3 files changed, 50 insertions(+), 4 deletions(-)
+ create mode 100644 test/overprint/large-body-mcp.ts
+
+diff --git a/src/server/server.bend b/src/server/server.bend
+index d0ac730..ac0fd39 100644
+--- a/src/server/server.bend
++++ b/src/server/server.bend
+@@ -1553,6 +1553,20 @@ def Bytes.rev(xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
+ def Bytes.cat(a: List<&2, U32>, b: List<&2, U32>) -> List<&2, U32>:
+   Bytes.rev(Bytes.rev(a, Nil{}), b)
+ 
++# The first Content-Length bytes, without Base List.take's stack frame per
++# byte. Overprint sidecars routinely exceed the JS stack's recursion limit.
++def Bytes.take.rev(n: Nat, xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
++  match n xs:
++    case 0n _:
++      Bytes.rev(acc, Nil{})
++    case 1n+p Nil{}:
++      Bytes.rev(acc, Nil{})
++    case 1n+p x <> t:
++      Bytes.take.rev(p, t, x <> acc)
++
++def Bytes.take(xs: List<&2, U32>, n: Nat) -> List<&2, U32>:
++  Bytes.take.rev(n, xs, Nil{})
++
+ def Conn.more(r: Socket & Result<&1, &1, U32 & String, List<&2, U32>>, buf: List<&2, U32>, +id: U32, +inbox: Chan(Msg), +last: Nat,
+     k: Socket -> List<&2, U32> -> Nat -> Nat -> IO(Unit)) -> IO(Unit):
+   (s, res) = r
+@@ -1729,10 +1743,10 @@ def Mcp.ask.raw(s: Socket, +body: String, +thread: String, +inbox: Chan(Msg)) ->
+ def Mcp.ask(s: Socket, +body: String, +thread: String, +inbox: Chan(Msg)) -> IO(Unit):
+   Mcp.ask.raw(s, body, thread, inbox)
+ 
+-def Mcp.body.k(full: Bool, s: Socket, +buf: List<&2, U32>, +thread: String, +inbox: Chan(Msg), k: Socket -> List<&2, U32> -> IO(Unit)) -> IO(Unit):
++def Mcp.body.k(full: Bool, s: Socket, +buf: List<&2, U32>, +len: Nat, +thread: String, +inbox: Chan(Msg), k: Socket -> List<&2, U32> -> IO(Unit)) -> IO(Unit):
+   match full:
+     case True{}:
+-      Mcp.ask(s, U.Utf8.decode(buf), thread, inbox)
++      Mcp.ask(s, U.Utf8.decode(Bytes.take(buf, len)), thread, inbox)
+     case False{}:
+       IO.bind(Socket & Result<&1, &1, U32 & String, List<&2, U32>>, Unit, H.Sock.recv_bytes(s, 65536), r => Mcp.got(r, buf, k))
+ 
+@@ -1742,7 +1756,7 @@ def Mcp.body(fuel: Nat, s: Socket, +buf: List<&2, U32>, +len: Nat, +thread: Stri
+     case 0n:
+       Conn.finish(s, W.Http.text("413 Payload Too Large", "too large"))
+     case 1n+f:
+-      Mcp.body.k(Nat.is_ge(List.length(&2, U32, buf), len), s, buf, thread, inbox, s2 => b2 => Mcp.body(f, s2, b2, len, thread, inbox))
++      Mcp.body.k(Nat.is_ge(List.length(&2, U32, buf), len), s, buf, len, thread, inbox, s2 => b2 => Mcp.body(f, s2, b2, len, thread, inbox))
+ 
+ # MCP over HTTP
+ # -------------
+@@ -13454,7 +13468,8 @@ def Conn.bot.bytes(s: Socket, +rq: BotReq, +bs: List<&2, U32>, +text: String, +c
+ def Conn.bot.body.k(full: Bool, s: Socket, +buf: List<&2, U32>, +len: Nat, +rq: BotReq, +ct: String, +inbox: Chan(Msg), k: Socket -> List<&2, U32> -> IO(Unit)) -> IO(Unit):
+   match full:
+     case True{}:
+-      Conn.bot.bytes(s, rq, List.take(&2, U32, buf, len), U.Utf8.decode(List.take(&2, U32, buf, len)), ct, inbox)
++      +body = Bytes.take(buf, len)
++      Conn.bot.bytes(s, rq, body, U.Utf8.decode(body), ct, inbox)
+     case False{}:
+       IO.bind(Socket & Result<&1, &1, U32 & String, List<&2, U32>>, Unit, H.Sock.recv_bytes(s, 65536), r => Mcp.got(r, buf, k))
+ 
+diff --git a/test/overprint/broker-mcp.ts b/test/overprint/broker-mcp.ts
+index 41049e7..27a2ec9 100644
+--- a/test/overprint/broker-mcp.ts
++++ b/test/overprint/broker-mcp.ts
+@@ -37,6 +37,12 @@ try{
+  await http('reply',{id:command.id,result:{ok:false,error:'Revision changed. Inspect again.',code:409}});
+  assert.equal((await mutation).error,true);
+  assert.equal((await mcp('overprint_remove',{id:'art'})).error,true);
++ for(const bytes of [100*1024,500*1024]){
++  const large=mcp('overprint_add_svg',{...args,svg:'<svg><!--'+'x'.repeat(bytes)+'--></svg>'});
++  const command=(await http('poll')).command;assert.equal(command.tool,'overprint_add_svg');assert.ok(command.args.svg.length>bytes);
++  await http('reply',{id:command.id,result:{ok:true,revision:'large:'+bytes,padding:'y'.repeat(bytes)}});
++  const result=await large;assert.equal(result.error,false);assert.equal(result.body.padding.length,bytes);
++ }
+  const forwarded=mcp('overprint_inspect',{root:'/tmp/untrusted-root',thread:'untrusted-thread'});
+  const fixed=(await http('poll')).command;assert.equal(fixed.tool,'overprint_inspect');
+  await http('reply',{id:fixed.id,result:{ok:true,revision:'contract:2'}});assert.equal((await forwarded).body.revision,'contract:2');
+diff --git a/test/overprint/large-body-mcp.ts b/test/overprint/large-body-mcp.ts
+new file mode 100644
+index 0000000..09fd154
+--- /dev/null
++++ b/test/overprint/large-body-mcp.ts
+@@ -0,0 +1,25 @@
++// Regression for the real HTTP transport. Only creates/removes its own synthetic
++// fixture in an explicitly supplied /private/tmp project registered in the hub.
++import {readFileSync,writeFileSync,unlinkSync} from 'node:fs';
++import {join} from 'node:path';
++import assert from 'node:assert/strict';
++const [base,home,thread,project]=process.argv.slice(2);
++if(!base?.startsWith('http://127.0.0.1:')||!home?.startsWith('/private/tmp/')||!project?.startsWith('/private/tmp/')||!thread)throw Error('Use an isolated localhost service, /private/tmp profile/project and its thread.');
++const token=readFileSync(join(home,'token'),'utf8').trim();
++const path='transport-regression-'+process.pid+'.kicad_pcb';
++const fixture=join(project,path),sidecar=fixture.replace(/\.kicad_pcb$/,'.overprint');
++const pcb='(kicad_pcb (version 20260206) (generator "transport-test"))\n';
++writeFileSync(fixture,pcb,{flag:'wx'});
++const call=async(input:any)=>{
++ const response=await fetch(`${base}/overprint?thread=${encodeURIComponent(thread)}`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({path,...input}),signal:AbortSignal.timeout(30000)});
++ assert.equal(response.status,200);const body=await response.json() as any;assert.equal(body.ok,true,JSON.stringify(body));return body;
++};
++try{
++ let opened=await call({op:'open'});
++ for(const bytes of [100*1024,500*1024]){
++  const document={version:1,board:{bounds:{x:0,y:0,width:20,height:20}},artwork:[],side:'front',transportPadding:'x'.repeat(bytes)};
++  const saved=await call({op:'save',sourceHash:opened.sourceHash,revision:opened.revision,document});
++  opened=await call({op:'open'});assert.equal(opened.revision,saved.revision);assert.equal(opened.document.transportPadding.length,bytes);
++  assert.equal(readFileSync(fixture,'utf8'),pcb);console.log(`PASS: ${bytes/1024} KB artwork save and reopen over authenticated HTTP`);
++ }
++}finally{for(const file of [sidecar,fixture]){try{unlinkSync(file);}catch{}}}
+-- 
+2.50.1 (Apple Git-155)
+
+
+From c74e30ec264e31d9e42c0d64aeda2f52411fb105 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 18:55:35 +0100
+Subject: [PATCH 10/11] feat(overprint): apply agent artwork tools in the live
+ editor
+
+---
+ scripts/build-overprint.mjs          |  4 ++
+ src/web/overprint-agent.js           | 70 ++++++++++++++++++++++++++++
+ src/web/overprint-session.js         | 40 +++++++++++-----
+ src/web/overprint-skill/SKILL.md     | 13 ++++++
+ src/web/overprint-skill/plugin.json  |  1 +
+ src/web/view.bend                    |  1 +
+ test/overprint/agent.spec.mjs        | 61 ++++++++++++++++++++++++
+ test/overprint/editor.spec.mjs       |  2 +-
+ test/overprint/playwright.config.mjs |  2 +-
+ 9 files changed, 181 insertions(+), 13 deletions(-)
+ create mode 100644 src/web/overprint-agent.js
+ create mode 100644 src/web/overprint-skill/SKILL.md
+ create mode 100644 src/web/overprint-skill/plugin.json
+ create mode 100644 test/overprint/agent.spec.mjs
+
+diff --git a/scripts/build-overprint.mjs b/scripts/build-overprint.mjs
+index 04a0b0e..690cc14 100644
+--- a/scripts/build-overprint.mjs
++++ b/scripts/build-overprint.mjs
+@@ -15,3 +15,7 @@ await build({configFile:false,root,resolve:{alias:{'@overprint/editor':join(sour
+ cpSync(join(source,'apps/web/public/model-converter'),join(output,'model-converter'),{recursive:true});
+ mkdirSync(join(output,'overprint'),{recursive:true});
+ for(const name of ['LICENSE','THIRD_PARTY_NOTICES.txt']) copyFileSync(join(source,'packages/editor',name),join(output,'overprint',name));
++mkdirSync(join(output,'overprint/skills/overprint'),{recursive:true});
++copyFileSync(join(root,'src/web/overprint-skill/SKILL.md'),join(output,'overprint/skills/overprint/SKILL.md'));
++mkdirSync(join(output,'overprint/.claude-plugin'),{recursive:true});
++copyFileSync(join(root,'src/web/overprint-skill/plugin.json'),join(output,'overprint/.claude-plugin/plugin.json'));
+diff --git a/src/web/overprint-agent.js b/src/web/overprint-agent.js
+new file mode 100644
+index 0000000..6271f26
+--- /dev/null
++++ b/src/web/overprint-agent.js
+@@ -0,0 +1,70 @@
++// The open editor is the authority for agent edits. No sidecar mutation here.
++export const revisionOf = session => `${session.identity}:${session.edits}`;
++const inspect = session => {
++  const document = session.editor.getDocument();
++  return { ok:true, revision:revisionOf(session), board:{name:document.board.name,bounds:document.board.bounds}, side:document.side,
++    artwork:document.artwork.map(({source,drawing,gold,library,...item})=>({...item,linked:!!library})) };
++};
++const applyCommand = async (session, command, save, signal) => {
++  const {tool,args} = command;
++  const guard=()=>{signal.throwIfAborted();if(Date.now()>=command.deadline)throw new Error('This artwork command expired. Inspect before retrying.');};
++  guard();
++  if (tool === 'overprint_inspect') return inspect(session);
++  if (session.blocked || session.error) throw new Error(session.blocked || session.error);
++  // Flush prior manual edits, and recheck the revision after this async boundary.
++  await save(session);
++  guard();
++  if (args.expected_revision !== revisionOf(session)) throw new Error('The document changed. Inspect it again before editing.');
++  let id = args.id;
++  if (tool === 'overprint_add_svg') {
++    id = await session.editor.addGraphicAt(new File([args.svg], 'agent.svg', {type:'image/svg+xml'}),
++      {name:args.name,side:args.side,x:args.x,y:args.y,width:args.width,height:args.height},{signal,deadline:command.deadline});
++  } else if (tool === 'overprint_transform') {
++    const patch = Object.fromEntries(['x','y','width','height','rotation'].filter(key=>Object.hasOwn(args,key)).map(key=>[key,args[key]]));
++    session.editor.transformGraphic(id,patch);
++  } else if (tool === 'overprint_remove') session.editor.removeGraphic(id);
++  else throw new Error('Unknown Overprint tool.');
++  try { await save(session); }
++  catch(error) { return {ok:false,applied:true,id,revision:revisionOf(session),error:`The edit is visible locally but saving failed: ${error.message}. Inspect before retrying to avoid duplicating it.`}; }
++  return {ok:true,id,revision:revisionOf(session),saved:true};
++};
++export function connectAgent(session, request, save, status) {
++  const client = crypto.randomUUID();
++  const lifetime = new AbortController();
++  const call = input => request(session.thread,{...input,path:session.path,client},lifetime.signal);
++  let connected = false;
++  let stopped = false;
++  const run = async () => {
++    while (!stopped) {
++      try {
++        if (!connected) { await call({op:'connect'}); connected=true; status('AI connected'); }
++        const {command} = await call({op:'poll'});
++        if (stopped || !command) continue;
++        let result;
++        const deadline = Number(command.deadline);
++        if (!Number.isFinite(deadline) || deadline <= Date.now()) result={ok:false,error:'This artwork command expired. Inspect before retrying.'};
++        else {
++          const signal = AbortSignal.any([lifetime.signal,AbortSignal.timeout(Math.max(1,deadline-Date.now()))]);
++          try { result = await applyCommand(session,command,save,signal); }
++          catch(error) { result={ok:false,error:error.message,revision:revisionOf(session)}; }
++        }
++        if (!stopped) await call({op:'reply',id:command.id,result});
++      } catch(error) {
++        if (stopped) break;
++        connected=false; status(`AI unavailable: ${error.message}`);
++        await new Promise(resolve=>{
++          const done=()=>{clearTimeout(timer);lifetime.signal.removeEventListener('abort',done);resolve();};
++          const timer=setTimeout(done,2000);lifetime.signal.addEventListener('abort',done,{once:true});
++        });
++      }
++    }
++  };
++  run();
++  const stop = () => {
++    if (stopped) return;
++    stopped=true; lifetime.abort(); window.removeEventListener('pagehide',stop);
++    request(session.thread,{op:'disconnect',path:session.path,client}).catch(()=>{});
++  };
++  window.addEventListener('pagehide',stop,{once:true});
++  return stop;
++}
+diff --git a/src/web/overprint-session.js b/src/web/overprint-session.js
+index c91d68e..6e51864 100644
+--- a/src/web/overprint-session.js
++++ b/src/web/overprint-session.js
+@@ -1,4 +1,5 @@
+ import { createEditor, registerEditor, readBoard, exportManufacturingZip } from '@overprint/editor';
++import { connectAgent } from './overprint-agent.js';
+ 
+ const sessions = new Map();
+ const opening = new Map();
+@@ -6,9 +7,9 @@ const style = `
+ :host{display:flex;flex-direction:column;height:100%;min-height:0;color:var(--op-ink,#eee);font:13px system-ui;background:var(--op-surface,#161916)}
+ header{display:flex;align-items:center;gap:.5rem;padding:.6rem;border-bottom:1px solid #555;flex-wrap:wrap}button,select{font:inherit;color:inherit;background:transparent;border:1px solid #777;padding:.4rem .65rem;max-width:100%}select{min-width:10rem;flex:1}option{background:#202520;color:#eee}button:disabled{opacity:.45}.notice{padding:.6rem;line-height:1.4}.error{color:#ff998e}.status{margin-left:auto}main{flex:1;min-height:0;display:flex}overprint-editor{flex:1;min-width:0;--overprint-height:100%;--overprint-accent:#acfa71;--overprint-font-family:system-ui}a{color:inherit}
+ `;
+-const request = async (thread, input) => {
++const request = async (thread, input, signal) => {
+   const response = await fetch(`/overprint?thread=${encodeURIComponent(thread)}`, {
+-    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
++    signal, keepalive:input.op==='disconnect', method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+   });
+   if (!response.ok) throw new Error(`Backplane could not complete this request (${response.status}).`);
+   const result = await response.json();
+@@ -41,7 +42,7 @@ const createSession = async (thread, path) => {
+   const result = await request(thread, { op: 'open', path });
+   const board = await readBoard(new File([result.source], path.split('/').pop()));
+   const editor = createEditor(board);
+-  const session = { key, editor, thread, path, file: result.file, sourceHash: result.sourceHash, revision: result.revision,
++  const session = { key, editor, thread, path, identity:crypto.randomUUID(), file: result.file, sourceHash: result.sourceHash, revision: result.revision,
+     canManufacture: !!board.fabrication, edits: 0, saved: result.document ? 0 : -1, pending: null, timer: null, error: '', blocked: '', listeners: new Set() };
+   try {
+     if (result.document) {
+@@ -76,7 +77,7 @@ export function registerOverprintHost() {
+   registerEditor();
+   if (customElements.get('bp-overprint')) return;
+   customElements.define('bp-overprint', class extends HTMLElement {
+-    static observedAttributes = ['data-theme'];
++    static observedAttributes = ['data-theme','data-active'];
+     constructor() {
+       super(); this.attachShadow({mode:'open'}); this.generation = 0;
+       const css = document.createElement('style'); css.textContent = style;
+@@ -95,6 +96,7 @@ export function registerOverprintHost() {
+         if (session.pending) await session.pending.catch(()=>{});
+         const fresh = await createSession(session.thread,session.path);
+         if (!this.isConnected || generation !== this.generation || session !== this.session) return;
++        this.stopAgent?.(); this.stopAgent=null;
+         session.listeners.delete(this.update); session.unsubscribe(); session.editor.destroy();
+         this.session = null; this.surface = null;
+         await this.choose(fresh.path);
+@@ -105,6 +107,7 @@ export function registerOverprintHost() {
+       this.zipButton = button('Manufacturing ZIP', async () => {
+         if (this.session) download(await exportManufacturingZip(this.session.editor.getDocument()), 'overprint-manufacturing.zip', 'application/zip');
+       });
++      this.agentStatus = document.createElement('span'); this.agentStatus.textContent = 'AI disconnected'; this.header.append(this.agentStatus);
+       this.status = document.createElement('span'); this.status.className = 'status'; this.status.setAttribute('role','status'); this.header.append(this.status);
+       this.message = document.createElement('div'); this.message.className = 'notice'; this.message.setAttribute('role','status');
+       this.main = document.createElement('main');
+@@ -114,17 +117,21 @@ export function registerOverprintHost() {
+       for (const event of ['keydown','keyup','keypress','paste','drop']) this.addEventListener(event, e => e.stopPropagation());
+     }
+     connectedCallback() {
+-      if (this.session && this.surface) { this.session.listeners.add(this.update); this.update(); }
++      this.onPageShow ||= event=>{if(event.persisted) this.startAgent();};
++      window.addEventListener('pageshow',this.onPageShow);
++      if (this.session && this.surface) { this.session.listeners.add(this.update); this.update(); this.startAgent(); }
+       else this.perform(() => this.initialize());
+     }
+     disconnectedCallback() {
+-      this.generation++;
++      window.removeEventListener('pageshow',this.onPageShow);
++      this.generation++; this.stopAgent?.(); this.stopAgent=null;
+       if (this.session) {
+         this.session.listeners.delete(this.update);
+         if (this.session.saved !== this.session.edits) save(this.session).catch(() => {});
+       }
+     }
+-    attributeChangedCallback() {
++    attributeChangedCallback(name) {
++      if (name==='data-active') { if (this.session && this.surface) this.startAgent(); return; }
+       const theme = this.dataset.theme || 'dark';
+       this.surface?.setAttribute('data-theme',theme);
+       this.style.setProperty('--op-surface',theme === 'light' ? '#fafaf8' : '#161916');
+@@ -143,7 +150,8 @@ export function registerOverprintHost() {
+         const option = document.createElement('option'); option.value = path; option.textContent = path; this.select.append(option);
+       }
+       const root = this.dataset.root || '';
+-      const preferred = this.dataset.board?.startsWith(root + '/') ? this.dataset.board.slice(root.length + 1) : '';
++      let remembered=''; try { remembered=sessionStorage.getItem(JSON.stringify(['overprint-board',root,this.dataset.thread])) || ''; } catch {}
++      const preferred = result.boards.includes(remembered) ? remembered : this.dataset.board?.startsWith(root + '/') ? this.dataset.board.slice(root.length + 1) : '';
+       const path = result.boards.includes(preferred) ? preferred : result.boards.length === 1 ? result.boards[0] : '';
+       this.message.textContent = result.boards.length ? 'Choose a PCB to edit its artwork.' : 'No KiCad PCB files in this thread’s folder. Open a PCB project in Backplane to begin.';
+       if (path) { this.select.value = path; await this.choose(path); }
+@@ -152,17 +160,21 @@ export function registerOverprintHost() {
+     async choose(path) {
+       if (!path || path === this.session?.path) return;
+       const previous = this.session;
++      const previousStatus=this.agentStatus.textContent;
++      this.agentStatus.textContent='AI switching board…';
+       if (previous) {
+-        try { await save(previous); } catch (error) { this.select.value = previous.path; throw error; }
++        try { await save(previous); } catch (error) { this.select.value = previous.path; this.agentStatus.textContent=previousStatus; throw error; }
+       }
+       const generation = ++this.generation;
+       this.select.disabled = true; this.message.className = 'notice'; this.message.textContent = 'Opening PCB…';
+       try {
+         const session = await openSession(this.dataset.thread,path);
+         if (!this.isConnected || generation !== this.generation) return;
++        this.stopAgent?.(); this.stopAgent=null;
+         previous?.listeners.delete(this.update);
+         this.main.replaceChildren();
+         this.session = session;
++        try { sessionStorage.setItem(JSON.stringify(['overprint-board',this.dataset.root || '',this.dataset.thread]),path); } catch {}
+         this.surface = document.createElement('overprint-editor'); this.surface.controller = session.editor;
+         this.attributeChangedCallback(); this.main.append(this.surface);
+         this.update = () => {
+@@ -172,10 +184,16 @@ export function registerOverprintHost() {
+           this.message.textContent = session.blocked || session.error || session.file;
+           this.message.className = `notice${session.blocked || session.error ? ' error' : ''}`;
+         };
+-        session.listeners.add(this.update); this.update();
+-      } catch (error) { if (previous) this.select.value = previous.path; throw error; }
++        session.listeners.add(this.update); this.update(); this.startAgent();
++      } catch (error) { if (previous) { this.select.value = previous.path; this.agentStatus.textContent=previousStatus; } throw error; }
+       finally { this.select.disabled = false; }
+     }
++    startAgent() {
++      this.stopAgent?.(); this.stopAgent=null;
++      if (!this.isConnected || this.dataset.active!=='true' || !this.session) { this.agentStatus.textContent='AI disconnected'; return; }
++      this.agentStatus.textContent='AI connecting…';
++      this.stopAgent=connectAgent(this.session,request,save,text=>{this.agentStatus.textContent=text;});
++    }
+     async refresh() {
+       const session = this.session; if (!session) return;
+       const generation = this.generation;
+diff --git a/src/web/overprint-skill/SKILL.md b/src/web/overprint-skill/SKILL.md
+new file mode 100644
+index 0000000..a6fe3fb
+--- /dev/null
++++ b/src/web/overprint-skill/SKILL.md
+@@ -0,0 +1,13 @@
++---
++name: overprint
++description: Edit PCB artwork in Backplane's open Overprint editor. Use for adding SVG graphics or flags, positioning/resizing artwork, removing graphics, or inspecting artwork layers.
++---
++
++Use the `overprint_*` MCP tools for artwork. KiCad owns PCB geometry; Overprint owns the artwork document. Ask the person to open the desired PCB in this thread's Overprint tab if no editor is connected.
++
++1. Call `overprint_inspect` with the project-relative `.kicad_pcb` path. Read its board bounds, artwork IDs, locks and revision. Coordinates are absolute board millimetres: x/y are the unrotated artwork's upper-left corner, width/height are millimetres, rotation is degrees. Keep the requested design within the outline and clear of holes/components where visible. Rectangular bounds alone do not establish clearance.
++2. For new artwork, create a self-contained SVG with a viewBox and outlined geometry. Use `overprint_add_svg` with a descriptive name, explicit front/back side, position and dimensions. A Swiss flag is square: red background, centered white cross, arms one-sixth longer than their width. An exact simple construction uses viewBox `0 0 32 32`, a red 32-square and white path `M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z`. For existing graphics use `overprint_transform` or `overprint_remove` with IDs from inspection. Preserve unrelated artwork and locked/native layers.
++3. Supply `expected_revision` from the latest successful inspection or edit. Reinspect after a revision conflict. Each successful edit shares the editor's Undo history and saves through the normal sidecar path. If a tool reports `applied:true` with a save error, the local edit already exists: inspect and resolve saving before adding it again. After a timeout or disconnect, inspect before retrying because the edit may have completed.
++4. Inspect the result and report its size, position, side and save status. The person can move or Undo it in the editor. A tool result establishes document changes, not a visual or fabrication review; only claim visual verification when you actually inspected a preview. Raw PCB imports have no native manufacturing files.
++
++For multicolour graphics, colours express artwork intent in the editor. Confirm the intended fabrication process before claiming a physical board will reproduce those colours.
+diff --git a/src/web/overprint-skill/plugin.json b/src/web/overprint-skill/plugin.json
+new file mode 100644
+index 0000000..3b39600
+--- /dev/null
++++ b/src/web/overprint-skill/plugin.json
+@@ -0,0 +1 @@
++{"name":"overprint","version":"0.1.0","description":"Live PCB artwork tools and guidance for Backplane"}
+diff --git a/src/web/view.bend b/src/web/view.bend
+index 4e2a0cb..5c1add9 100644
+--- a/src/web/view.bend
++++ b/src/web/view.bend
+@@ -3486,6 +3486,7 @@ def View.review(+lc: I.Loc, +u: U.Ui) -> List<&2, D.Node>:
+ # A stable leaf: the editor owns its shadow DOM and document lifecycle.
+ def View.overprint(+u: U.Ui) -> List<&2, D.Node>:
+   [D.El{"bp-overprint", "overprint:" ++ U.Ui.sel(u), [D.At{"id", "overprint"}, D.At{"data-thread", U.Ui.sel(u)}, D.At{"data-root", U.Ui.root(u)},
++    D.At{"data-active", Bool.pick(String, U.Ui.panel(u), "true", "false")},
+     D.At{"data-board", U.Bd.shown(u, U.Ui.view_get(u, "view.path"))},
+     D.At{"data-theme", Bool.pick(String, String.eq(M.Setting.get(U.Ui.state(u), "ui.theme", ""), "light"), "light", "dark")}], Nil{}}]
+ 
+diff --git a/test/overprint/agent.spec.mjs b/test/overprint/agent.spec.mjs
+new file mode 100644
+index 0000000..14be035
+--- /dev/null
++++ b/test/overprint/agent.spec.mjs
+@@ -0,0 +1,61 @@
++import {test,expect} from '@playwright/test';
++import {readFileSync} from 'node:fs';
++import {createHmac} from 'node:crypto';
++const origin=process.env.OVERPRINT_TEST_ORIGIN||'http://127.0.0.1:40456';
++const home='/private/tmp/backplane-overprint-dev';
++const project='/private/tmp/backplane-overprint-ui-project';
++const token=readFileSync(home+'/token','utf8').trim();
++const thread=JSON.parse(readFileSync('build/overprint/ui-project.json','utf8')).thread;
++const key=createHmac('sha256',token).update('mcp\n'+thread).digest('hex');
++const path='test-board.kicad_pcb';
++const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#DA291C" d="M0 0h32v32H0z"/><path fill="white" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg>';
++let id=0;
++const tool=async(name,args={})=>{
++ const response=await fetch(`${origin}/mcp/${thread}?k=${key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++id,method:'tools/call',params:{name,arguments:{path,...args}}})});
++ expect(response.status).toBe(200);
++ const result=await response.json();
++ expect(result.result?.content,JSON.stringify(result)).toBeTruthy();
++ return JSON.parse(result.result.content[0].text);
++};
++const editor=page=>page.locator('bp-overprint');
++const enter=async page=>{
++ await page.request.post('/auth/pair',{headers:{Authorization:`Bearer ${token}`}});
++ await page.goto('/');
++ await page.locator(`[data-on-click="select"][data-value="${thread}"]`).first().click();
++ await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
++ await editor(page).getByRole('combobox',{name:'PCB artwork board'}).selectOption(path);
++ await expect(editor(page)).toHaveAttribute('data-active','true');
++ await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible();
++};
++test('MCP adds a Swiss flag live, respects revisions, saves, reopens and shares Undo',async({page})=>{
++ await enter(page);
++ const pcb=readFileSync(project+'/'+path);
++ const before=await tool('overprint_inspect'); expect(before.ok,JSON.stringify(before)).toBe(true);
++ const args={expected_revision:before.revision,svg,name:'Swiss flag',side:'front',x:34,y:34,width:12,height:12};
++ const invalid=await tool('overprint_add_svg',{...args,svg:'<svg><script/></svg>'});expect(invalid.ok).toBe(false);
++ expect((await tool('overprint_inspect')).revision).toBe(before.revision);
++ const added=await tool('overprint_add_svg',args);expect(added).toMatchObject({ok:true,saved:true});
++ const snapshot=await tool('overprint_inspect');
++ expect(snapshot.artwork.find(item=>item.id===added.id)).toMatchObject({name:'Swiss flag',x:34,y:34,width:12,height:12,side:'front'});
++ expect(snapshot.artwork.find(item=>item.id===added.id)).not.toHaveProperty('source');
++ await expect(editor(page).getByRole('button',{name:'Toggle Swiss flag',exact:true})).toHaveCount(before.artwork.filter(item=>item.name==='Swiss flag').length+1);
++ const moved=await tool('overprint_transform',{expected_revision:snapshot.revision,id:added.id,x:36});expect(moved.ok).toBe(true);
++ expect((await tool('overprint_remove',{expected_revision:snapshot.revision,id:added.id})).ok).toBe(false);
++ await editor(page).getByRole('button',{name:'Undo',exact:true}).click();
++ let current=await tool('overprint_inspect');expect(current.artwork.find(item=>item.id===added.id).x).toBe(34);
++ const removed=await tool('overprint_remove',{expected_revision:current.revision,id:added.id});expect(removed.ok).toBe(true);
++ expect((await tool('overprint_inspect')).artwork.some(item=>item.id===added.id)).toBe(false);
++ await editor(page).getByRole('button',{name:'Undo',exact:true}).click();
++ await editor(page).getByRole('button',{name:'Save artwork',exact:true}).click();
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ expect(JSON.parse(readFileSync(project+'/test-board.overprint','utf8')).artwork.some(item=>item.id===added.id)).toBe(true);
++ await page.getByRole('button',{name:'Close the viewer',exact:true}).first().click();
++ await expect(editor(page)).toBeHidden();
++ expect((await tool('overprint_inspect')).ok).toBe(false);
++ await page.reload();
++ await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
++ await expect(editor(page).getByText('AI connected',{exact:true})).toBeVisible();
++ current=await tool('overprint_inspect');expect(current.artwork.find(item=>item.id===added.id)).toMatchObject({x:34,y:34,width:12,height:12});
++ expect(readFileSync(project+'/'+path)).toEqual(pcb);
++ await page.screenshot({path:'build/overprint/agent-swiss-flag.png',fullPage:true});
++});
+diff --git a/test/overprint/editor.spec.mjs b/test/overprint/editor.spec.mjs
+index 5758d30..6069363 100644
+--- a/test/overprint/editor.spec.mjs
++++ b/test/overprint/editor.spec.mjs
+@@ -59,11 +59,11 @@ test('a conflicting save retains edits and explicit reopening recovers the saved
+ });
+ 
+ test('multiple PCBs retain independent artwork and changed bounds preserve the active document',async({page})=>{
+- await enter(page);
+  const source=readFileSync(resolve(project,'test-board.kicad_pcb'),'utf8');
+  const artworkCount=JSON.parse(readFileSync(sidecar,'utf8')).artwork.length;
+  writeFileSync(resolve(project,'second.kicad_pcb'),source);
+  rmSync(resolve(project,'second.overprint'),{force:true});
++ await enter(page);
+  await page.getByRole('button',{name:'Close the viewer',exact:true}).first().click();
+  await page.getByRole('button',{name:'Overprint',exact:true}).first().click();
+  await editor(page).getByRole('combobox',{name:'PCB artwork board'}).selectOption('second.kicad_pcb');
+diff --git a/test/overprint/playwright.config.mjs b/test/overprint/playwright.config.mjs
+index 2909093..bf0222f 100644
+--- a/test/overprint/playwright.config.mjs
++++ b/test/overprint/playwright.config.mjs
+@@ -1,4 +1,4 @@
+ import { defineConfig } from '@playwright/test';
+-export default defineConfig({testDir:'.',testMatch:'editor.spec.mjs',workers:1,timeout:45000,
++export default defineConfig({testDir:'.',testMatch:['editor.spec.mjs','agent.spec.mjs'],workers:1,timeout:45000,
+   outputDir:'../../build/overprint/test-results',reporter:'list',
+   use:{baseURL:process.env.OVERPRINT_TEST_ORIGIN || 'http://127.0.0.1:40456',viewport:{width:1600,height:1050},trace:'retain-on-failure'}});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From d2c4d1beb5bf9be6038da1252b084daecfb26592 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Sun, 25 Oct 2026 18:55:52 +0100
+Subject: [PATCH 11/11] docs(overprint): document live agent workflow and
+ verification
+
+---
+ docs/overprint.md | 24 +++++++++++++++++++++++-
+ 1 file changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/docs/overprint.md b/docs/overprint.md
+index 38cb6cf..ac4bc32 100644
+--- a/docs/overprint.md
++++ b/docs/overprint.md
+@@ -55,8 +55,30 @@ The Playwright workflow suite is a local development harness using the prepared
+ 
+ ## Current boundaries
+ 
+-This is a local desktop/web integration milestone, not an upstream-complete release. iOS/Android parity, unsaved KiCad IPC snapshots and agent artwork operations are not implemented. Raw PCB import follows Overprint's supported format-date guards. Changed outline bounds require a future coordinate-migration workflow.
++This is a local desktop/web integration milestone, not an upstream-complete release. iOS/Android parity and unsaved KiCad IPC snapshots are not implemented. Raw PCB import follows Overprint's supported format-date guards. Changed outline bounds require a future coordinate-migration workflow.
+ 
+ Manufacturing ZIP generation is exposed by the editor package, but raw PCB imports lack native Gerbers/drills, so this host cannot manufacture from them. The same-origin Google Fonts endpoints are not configured yet; existing frozen text outlines render, while creating/editing font-based text requires that service. Physical print compatibility is not established by this integration.
+ 
+ The v0.12.3 upstream `PROOF.bend` fails parsing with the pinned Bend 2.0.36 at its late `CONTENTEQ` import. The unmodified baseline reproduces the same failure. Record that limitation alongside targeted root typechecks and workflow results; do not report the full proof gate as passed.
++
++## Agent artwork tools
++
++The normal thread MCP connection advertises `overprint_inspect`, `overprint_add_svg`, `overprint_transform` and `overprint_remove`. The bundled Overprint skill is loaded for Claude as a local plugin and discovered by the other supported providers through Backplane's normal skill scan. Start a new turn after updating the app so the agent receives the new tool list and skill.
++
++Open the PCB in **Overprint** in the same thread, wait for **AI connected**, then ask: “Add a 12 mm Swiss flag near the centre of this board.” The agent inspects the document and calls the SVG tool. Edits appear live, share Undo and save into the existing sidecar. Bounds use absolute board millimetres, x/y at the graphic's upper-left, rotation in degrees. The skill gives a Swiss flag construction and distinguishes graphic colours from physical fabrication capability.
++
++The renderer leases one thread/PCB connection at a time. A second window reports that another editor owns the connection; close the first Overprint tab to transfer it. Closing the editor cancels its lease. No headless file-writing fallback is provided. Mutations require the latest revision token, validate SVG/geometry and respect locked/native artwork. Timeouts are not automatically retried: inspect first, because an edit may already have applied. An `applied:true` save error means the edit remains visible locally but is not confirmed saved.
++
++Additional isolated development checks:
++
++```sh
++node --test test/overprint/storage.test.cjs test/overprint/broker.test.cjs
++bun test/overprint/broker-mcp.ts http://127.0.0.1:PORT /private/tmp/PROFILE THREAD
++bunx --no-install playwright test --config test/overprint/playwright.config.mjs
++```
++
++The browser suite sends actual MCP calls into the live editor, adds a Swiss flag, rejects invalid SVG and stale revisions, transforms/removes it, verifies Undo and reopen, and checks that the PCB bytes remain unchanged. The broker contract test uses a synthetic renderer response to isolate dispatch/auth behavior; it does not establish actual editing on its own.
++
++The local milestone was also exercised through an actual configured Claude chat, using a private copy of the current NFC board. The agent loaded the skill, inspected the document, added an 8 mm Swiss flag to the back and re-inspected it. A fresh browser reopened the saved flag and verified both the original and copied PCB hashes. The private board and its screenshot remain outside the tracked source.
++
++The real-board test exposed an upstream recursive HTTP body slice around 100 KB. The integration replaces that slice with a tail-recursive bounded take and tests 100/500 KB sidecar saves, SVG commands and renderer replies. The 20 MB limit remains a bound, not a claim that every document at that limit was tested.
 -- 
 2.50.1 (Apple Git-155)
 
