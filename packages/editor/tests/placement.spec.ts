@@ -46,7 +46,9 @@ test('named drag regions persist, resolve in canonical coordinates, and never en
     return {document,placement,oldCount,reloaded:e.getPlacementGrid().regions,ink:await (window as any).renderInk(e.getDocument(),'front')}
   })
   expect(result.document.artwork).toEqual([])
-  expect(result.placement).toEqual({x:11,y:11,width:8,height:8})
+  expect(result.placement.x).toBeCloseTo(11,5)
+  expect(result.placement.y).toBeCloseTo(11,5)
+  expect([result.placement.width,result.placement.height]).toEqual([8,8])
   expect(result.oldCount).toBe(0)
   expect(result.reloaded).toEqual(result.document.placement.regions)
   expect(result.ink).toEqual(beforeInk)
@@ -72,8 +74,11 @@ test('back region drag is converted from viewed coordinates and survives same-bo
     e.replaceBoard({...doc.board,name:'Refreshed'})
     return {region:e.getPlacementGrid().regions[0], placement:e.resolvePlacement('Back logo','back',8,8)}
   })
-  expect(result.region).toMatchObject({name:'Back logo',side:'back',x:25,y:10,width:10,height:10})
-  expect(result.placement).toEqual({x:26,y:11,width:8,height:8})
+  expect(result.region).toMatchObject({name:'Back logo',side:'back'})
+  for (const [key,value] of Object.entries({x:25,y:10,width:10,height:10})) expect(result.region[key]).toBeCloseTo(value,5)
+  expect(result.placement.x).toBeCloseTo(26,5)
+  expect(result.placement.y).toBeCloseTo(11,5)
+  expect([result.placement.width,result.placement.height]).toEqual([8,8])
 })
 
 test('host region commands validate atomically, notify document subscribers and reset on a new PCB', async ({page}) => {
@@ -106,4 +111,58 @@ test('host region commands validate atomically, notify document subscribers and 
   expect(result.grid.regions).toEqual([])
   expect(result.grid.cellSize).toBe(5)
   expect(result.changes).toBeGreaterThan(result.before)
+})
+
+for (const side of ['front','back']) test(`fractional-origin ${side} regions retain exact clamped board edges`, async ({page}) => {
+  await page.goto('/tests/index.html')
+  const bounds={x:12.3456,y:23.4567,width:25,height:44}
+  await page.evaluate(async ({bounds,side})=>{
+    const e=(window as any).controllers[0],document=e.getDocument()
+    const {x,y,width:w,height:h}=bounds
+    await e.restore({...document,side,board:{...document.board,bounds,outline:`M${x} ${y} L${x+w} ${y} L${x+w} ${y+h} L${x} ${y+h} Z`,layers:{}}})
+  },{bounds,side})
+  const first=page.locator('overprint-editor').first()
+  await first.getByRole('button',{name:'Regions & scale',exact:true}).click()
+  await first.getByRole('button',{name:'Draw region',exact:true}).click()
+  await first.getByRole('button',{name:'Regions & scale',exact:true}).click()
+  const points=await first.locator('[data-placement-draw]').evaluate((element,b)=>{
+    const matrix=(element as SVGGraphicsElement).getScreenCTM()!
+    return [new DOMPoint(b.x+b.width/2,b.y+b.height/2),new DOMPoint(b.x+b.width+1,b.y+b.height+1)].map(p=>{const q=p.matrixTransform(matrix);return {x:q.x,y:q.y}})
+  },bounds)
+  await page.mouse.move(points[0].x,points[0].y);await page.mouse.down();await page.mouse.move(points[1].x,points[1].y);await page.mouse.up()
+  await first.getByRole('button',{name:'Regions & scale',exact:true}).click()
+  await first.getByRole('textbox',{name:'Region name',exact:true}).fill('Edge area')
+  await first.getByRole('button',{name:'Save region',exact:true}).click()
+  await expect(first.getByRole('list',{name:'Named placement regions'})).toContainText('Edge area')
+  const region=await page.evaluate(()=>(window as any).controllers[0].getPlacementGrid().regions[0])
+  if(side==='front') expect(region.x+region.width).toBeCloseTo(bounds.x+bounds.width,10)
+  else expect(region.x).toBeCloseTo(bounds.x,10)
+  expect(region.y+region.height).toBeCloseTo(bounds.y+bounds.height,10)
+})
+
+test('hiding the grid through the host cancels region drawing and frees the canvas', async ({page})=>{
+  await page.goto('/tests/index.html')
+  const first=page.locator('overprint-editor').first()
+  await first.getByRole('button',{name:'Regions & scale',exact:true}).click()
+  await first.getByRole('button',{name:'Draw region',exact:true}).click()
+  await expect(first.locator('[data-placement-draw]')).toBeVisible()
+  await page.evaluate(()=>(window as any).controllers[0].setPlacementGridVisible(false))
+  await expect(first.locator('[data-placement-draw]')).toHaveCount(0)
+  await first.getByRole('button',{name:'Placement grid',exact:true}).click()
+  await expect(first.locator('[data-placement-draw]')).toHaveCount(0)
+  await expect(first.getByRole('button',{name:'Draw region',exact:true})).toHaveAttribute('aria-pressed','false')
+})
+
+test('placement controls leave the live paint palette clickable',async ({page})=>{
+  await page.goto('/tests/index.html')
+  const first=page.locator('overprint-editor').first()
+  await first.getByRole('button',{name:'Live paint (K)',exact:true}).click()
+  const controls=first.locator('[data-placement-controls]')
+  const palette=first.locator('[aria-label="Live paint settings"]')
+  const placementBounds=await controls.boundingBox()
+  const paletteBounds=await palette.boundingBox()
+  expect(placementBounds).not.toBeNull()
+  expect(paletteBounds).not.toBeNull()
+  expect(paletteBounds!.y).toBeGreaterThanOrEqual(placementBounds!.y+placementBounds!.height)
+  await palette.getByRole('button').first().click()
 })

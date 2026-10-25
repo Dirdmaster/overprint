@@ -267,7 +267,7 @@ const focusCanvas = (event: PointerEvent) => {
         :custom-colors="ui.customColors"
         :show-paint-target="ui.showPaintTarget"
         v-if="!canvasOnly && !modelView && active === 'paint'"
-        class="absolute left-20 top-4 z-10"
+        class="absolute left-20 top-16 z-10"
       />
       <svg
         v-if="!modelView"

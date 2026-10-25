@@ -53,10 +53,7 @@ const up = (event: PointerEvent) => {
   if (!start.value || event.pointerId !== start.value.pointer) return
   move(event)
   if (current.value && current.value.width >= 0.1 && current.value.height >= 0.1) {
-    const rectangle = visual(current.value)
-    pending.value = Object.fromEntries(
-      Object.entries(rectangle).map(([key, value]) => [key, Math.round(value * 1000) / 1000])
-    ) as PlacementBounds
+    pending.value = visual(current.value)
   }
   start.value = undefined
   current.value = undefined
@@ -164,7 +161,7 @@ watch([board, side], () => {
     />
   </g>
   <rect
-    v-if="drawing"
+    v-if="visible && drawing"
     data-placement-draw="true"
     v-bind="grid.bounds"
     fill="transparent"

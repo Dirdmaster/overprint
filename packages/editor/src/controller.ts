@@ -110,7 +110,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
     ...createControls(session),
     getPlacementGrid(side = c.side.value as PlacementSide) { live(); return copy(placementGrid(c.board.value!.bounds, c.placement.value, side)) },
     resolvePlacement(reference, side, width, height) { live(); return resolvePlacement(c.board.value!.bounds, c.placement.value, reference, side, width, height) },
-    setPlacementGridVisible(visible) { live(); session.guides.visible.value = !!visible },
+    setPlacementGridVisible(visible) { live(); session.guides.visible.value = !!visible; if (!visible) { session.guides.drawing.value = false; session.guides.pending.value = undefined } },
     setPlacementCellSize(size) { live(); c.placement.value = copy(validatePlacement({ ...c.placement.value, cellSize: size }, c.board.value!.bounds)) },
     addPlacementRegion(region) { live(); const id = crypto.randomUUID(); c.placement.value = copy(validatePlacement({ ...c.placement.value, regions: [...c.placement.value.regions, { ...region, name: region.name.trim(), id }] }, c.board.value!.bounds)); return id },
     removePlacementRegion(id) { live(); c.placement.value = { ...c.placement.value, regions: c.placement.value.regions.filter(region => region.id !== id) } },
