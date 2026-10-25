@@ -264,11 +264,31 @@ test('host SVG import refuses cancellation and intervening document edits', asyn
     const placement = { name:'Graphic',side:'front',x:1,y:2,width:3,height:3 }
     const cancelled = new AbortController(); cancelled.abort()
     let abort = false, changed = false
-    try { await editor.addGraphicAt(file,placement,cancelled.signal) } catch { abort = true }
+    try { await editor.addGraphicAt(file,placement,{signal:cancelled.signal}) } catch { abort = true }
     const pending = editor.addGraphicAt(file,placement)
     editor.createLayer('layer')
     try { await pending } catch { changed = true }
     return {abort,changed,items:editor.getDocument().artwork.map((item:any)=>item.kind)}
   })
   expect(result).toEqual({abort:true,changed:true,items:['layer']})
+})
+
+
+test('host SVG imports enforce an absolute deadline after reading the graphic', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0]
+    const now = Date.now, start = now()
+    const file = new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>'], 'late.svg')
+    const read = file.text.bind(file)
+    file.text = async () => { const source = await read(); Date.now = () => start + 100; return source }
+    let error = ''
+    try { await editor.addGraphicAt(file,{name:'Late',side:'front',x:1,y:2,width:3,height:3},{deadline:start+50}) }
+    catch (caught) { error = (caught as Error).message }
+    finally { Date.now = now }
+    return {error,artwork:editor.getDocument().artwork,canUndo:editor.getState().canUndo}
+  })
+  expect(result.error).toContain('deadline expired')
+  expect(result.artwork).toEqual([])
+  expect(result.canUndo).toBe(false)
 })

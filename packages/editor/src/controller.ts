@@ -31,6 +31,7 @@ export type EditorDocument = Composition
 export type EditorOptions = { side?: 'front' | 'back'; mask?: string }
 export type GraphicTransform = { x?: number; y?: number; width?: number; height?: number; rotation?: number }
 export type GraphicPlacement = { name: string; side: 'front' | 'back'; x: number; y: number; width: number; height: number }
+export type GraphicImportOptions = { signal?: AbortSignal; deadline?: number }
 export interface EditorController extends EditorControls {
   getDocument(): EditorDocument
   subscribe(listener: () => void): () => void
@@ -38,7 +39,7 @@ export interface EditorController extends EditorControls {
   replaceBoard(board: BoardPackage): void
   restore(document: EditorDocument): Promise<boolean>
   addGraphic(file: File): Promise<void>
-  addGraphicAt(file: File, placement: GraphicPlacement, signal?: AbortSignal): Promise<string>
+  addGraphicAt(file: File, placement: GraphicPlacement, options?: GraphicImportOptions): Promise<string>
   transformGraphic(id: string, patch: GraphicTransform): void
   removeGraphic(id: string): void
   addText(drawing: TextDefinition, x: number, y: number): Promise<string | null>
@@ -143,16 +144,20 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
         width, height, rotation: 0, visible: true })
       a.selection.value = id
     },
-    async addGraphicAt(file, placement, signal) {
+    async addGraphicAt(file, placement, { signal, deadline } = {}) {
       live()
-      signal?.throwIfAborted()
+      const guard = () => {
+        signal?.throwIfAborted()
+        if (deadline !== undefined && (!Number.isFinite(deadline) || Date.now() >= deadline)) throw new Error('The artwork import deadline expired.')
+      }
+      guard()
       const { name, side, x, y, width, height } = placement
       if (typeof name !== 'string' || !name.trim() || name.length > 200 || !['front', 'back'].includes(side)) throw new Error('Invalid graphic name or board side.')
       transform({ x, y, width, height })
       const current = revision
       const imported = await readArtwork(file)
       live()
-      signal?.throwIfAborted()
+      guard()
       if (revision !== current) throw new Error('The document changed while importing. Inspect it and retry.')
       if (!a.canAdd.value) throw new Error('This project already has 100 layers, folders, and graphics.')
       const id = crypto.randomUUID()
