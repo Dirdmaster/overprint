@@ -1,3 +1,5 @@
+import { usePlacementGuides } from '../../../apps/web/app/composables/canvas/usePlacementGuides'
+import { defaultPlacement, placementGrid, resolvePlacement, validatePlacement, type PlacementSide, type PlacementBounds, type PlacementRegion } from '../../../apps/web/app/utils/placement'
 import { useTextDrawing } from '../../../apps/web/app/composables/artwork/useTextDrawing'
 import type { TextDefinition } from '../../../apps/web/app/utils/textDrawing'
 import { useDrawing } from '../../../apps/web/app/composables/artwork/useDrawing'
@@ -33,6 +35,12 @@ export type GraphicTransform = { x?: number; y?: number; width?: number; height?
 export type GraphicPlacement = { name: string; side: 'front' | 'back'; x: number; y: number; width: number; height: number }
 export type GraphicImportOptions = { signal?: AbortSignal; deadline?: number }
 export interface EditorController extends EditorControls {
+  getPlacementGrid(side?: PlacementSide): ReturnType<typeof placementGrid>
+  resolvePlacement(reference: string, side: PlacementSide, width: number, height: number): PlacementBounds
+  setPlacementGridVisible(visible: boolean): void
+  setPlacementCellSize(size: number): void
+  addPlacementRegion(region: Omit<PlacementRegion, 'id'>): string
+  removePlacementRegion(id: string): void
   getDocument(): EditorDocument
   subscribe(listener: () => void): () => void
   loadBoard(file: File): Promise<void>
@@ -64,7 +72,7 @@ const initialize = (board: BoardPackage, options: EditorOptions) => {
   const context = createApp({})
   context.provide(editorStateKey, state)
   const scope = effectScope()
-  const data = scope.run(() => context.runWithContext(() => ({ artwork: useArtwork(), drawing: useDrawing(), textDrawing: useTextDrawing(), composition: useComposition(), view: useCanvasView(), paint: useLivePaint(), tools: useCanvasToolState() })))!
+  const data = scope.run(() => context.runWithContext(() => ({ artwork: useArtwork(), drawing: useDrawing(), textDrawing: useTextDrawing(), composition: useComposition(), view: useCanvasView(), paint: useLivePaint(), guides: usePlacementGuides(), tools: useCanvasToolState() })))!
   data.composition.openBoard(copy(board))
   data.composition.maskColor.value = options.mask || '#161616'
   data.composition.side.value = options.side || 'front'
@@ -100,10 +108,16 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
   }
   const controller: EditorController = {
     ...createControls(session),
+    getPlacementGrid(side = c.side.value as PlacementSide) { live(); return copy(placementGrid(c.board.value!.bounds, c.placement.value, side)) },
+    resolvePlacement(reference, side, width, height) { live(); return resolvePlacement(c.board.value!.bounds, c.placement.value, reference, side, width, height) },
+    setPlacementGridVisible(visible) { live(); session.guides.visible.value = !!visible },
+    setPlacementCellSize(size) { live(); c.placement.value = copy(validatePlacement({ ...c.placement.value, cellSize: size }, c.board.value!.bounds)) },
+    addPlacementRegion(region) { live(); const id = crypto.randomUUID(); c.placement.value = copy(validatePlacement({ ...c.placement.value, regions: [...c.placement.value.regions, { ...region, name: region.name.trim(), id }] }, c.board.value!.bounds)); return id },
+    removePlacementRegion(id) { live(); c.placement.value = { ...c.placement.value, regions: c.placement.value.regions.filter(region => region.id !== id) } },
     getDocument() {
       live()
       return copy({ version: 1, board: c.board.value!, artwork: a.items.value, side: c.side.value,
-        silk: c.silk.value, mask: c.maskColor.value, fabrication: c.components.value })
+        silk: c.silk.value, mask: c.maskColor.value, fabrication: c.components.value, placement: c.placement.value })
     },
     subscribe(listener) { live(); listeners.add(listener); return () => { listeners.delete(listener) } },
     async loadBoard(file) {
@@ -112,7 +126,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       const current = new AbortController(); request = current
       const next = await readBoard(file, current.signal)
       if (current.signal.aborted || !session.alive.value || generation !== currentGeneration) return
-      c.openBoard(next); c.maskColor.value = options.mask || '#161616'
+      c.openBoard(next); session.guides.pending.value = undefined; session.guides.drawing.value = false; c.maskColor.value = options.mask || '#161616'
     },
     replaceBoard(next) {
       live(); validateProjectBoard(next); assertProjectSize(JSON.stringify({ board: next }))
@@ -125,8 +139,8 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       live(); const nextGeneration = ++generation
       const parsed = await parseProject(JSON.stringify(document))
       if (!session.alive.value || generation !== nextGeneration) return false
-      request?.abort(); a.reset(); c.board.value = parsed.board; a.items.value = parsed.artwork
-      c.side.value = parsed.side; c.silk.value = parsed.silk; c.maskColor.value = parsed.mask; c.components.value = parsed.fabrication
+      request?.abort(); session.guides.pending.value = undefined; session.guides.drawing.value = false; a.reset(); c.board.value = parsed.board; a.items.value = parsed.artwork
+      c.side.value = parsed.side; c.silk.value = parsed.silk; c.maskColor.value = parsed.mask; c.components.value = parsed.fabrication; c.placement.value = parsed.placement ?? defaultPlacement()
       return true
     },
     async addGraphic(file) {
@@ -191,7 +205,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
     session.view.pan.value = { x: 0, y: 0 }
   }, { flush: 'sync' }))
   sessions.set(controller, session)
-  session.scope.run(() => watch([a.items, c.board, c.side, c.silk, c.maskColor, c.components], () => {
+  session.scope.run(() => watch([a.items, c.board, c.side, c.silk, c.maskColor, c.components, c.placement], () => {
     revision++
     for (const listener of listeners) listener()
   }, { deep: true, flush: 'sync' }))

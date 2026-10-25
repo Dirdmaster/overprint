@@ -54,3 +54,5 @@ export type { EditorHistory, EditorHistoryState } from './history'
 export type { DrawingDefinition, ShapeDefinition, ShapeTool } from '../../../apps/web/app/utils/drawing'
 
 export type { TextDefinition, GoogleFontIdentity } from '../../../apps/web/app/utils/textDrawing'
+
+export type { Placement, PlacementSide, PlacementBounds, PlacementRegion } from '../../../apps/web/app/utils/placement'

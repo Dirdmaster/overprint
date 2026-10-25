@@ -1,3 +1,4 @@
+import { validatePlacement, type Placement } from './placement'
 import { validateLibraryInstances } from './library'
 import { readArtwork, artworkCount, MAX_ARTWORK_ITEMS, type Artwork } from './artwork'
 import { validateDrawing, renderDrawing } from './drawing'
@@ -5,7 +6,7 @@ import { validateBoardModels } from './boardModels'
 import { validateFabrication } from './fabrication'
 import type { BoardPackage } from './boardPackage'
 import { isNativeSilk, nativeSilkId } from './nativeSilk'
-export type Composition = { version: 1; board: BoardPackage; artwork: Artwork[]; side: string; silk: boolean; mask: string; fabrication: boolean }
+export type Composition = { version: 1; board: BoardPackage; artwork: Artwork[]; side: string; silk: boolean; mask: string; fabrication: boolean; placement?: Placement }
 export const assertProjectSize = (text: string) => {
   if (new TextEncoder().encode(text).byteLength > 20_000_000) throw new Error('Project exceeds the 20 MB limit. Remove graphics or component models before saving.')
 }
@@ -17,6 +18,7 @@ export const parseProject = async (text: string): Promise<Composition> => {
   const numeric = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 100000
   const path = (s: unknown) => typeof s === 'string' && /^[MLZmlz\d\s.,+eE-]*$/.test(s)
   if (!Array.isArray(p.artwork) || p.artwork.length > MAX_ARTWORK_ITEMS + 2 || artworkCount(p.artwork) > MAX_ARTWORK_ITEMS || !['front','back'].includes(p.side) || typeof p.silk !== 'boolean' || typeof p.fabrication !== 'boolean' || !/^#[\da-f]{6}$/i.test(p.mask)) throw new Error('Invalid project settings.')
+  if (p.placement !== undefined) validatePlacement(p.placement, p.board.bounds)
   const ids = new Set<string>()
   for (const item of p.artwork) {
     if (!item || typeof item.id !== 'string' || ids.has(item.id) || typeof item.name !== 'string' || typeof item.source !== 'string' || typeof item.visible !== 'boolean' || !['front','back'].includes(item.side) || !['x','y','width','height','rotation'].every(k => numeric(item[k])) || item.width <= 0 || item.height <= 0) throw new Error('Invalid artwork in project.')
