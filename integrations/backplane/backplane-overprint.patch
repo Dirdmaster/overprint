@@ -1,7 +1,7 @@
 From 915d55247788f0a54a4311f56f03ec53976e27e2 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:48:50 +0100
-Subject: [PATCH 01/16] feat(overprint): add authenticated board and artwork
+Subject: [PATCH 01/18] feat(overprint): add authenticated board and artwork
  storage
 
 ---
@@ -258,7 +258,7 @@ index 0000000..cf7e582
 From 168d51ac16159cac81911c4bbfe39cbe70b21edd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:54:19 +0100
-Subject: [PATCH 02/16] fix(overprint): require pairing for artwork file
+Subject: [PATCH 02/18] fix(overprint): require pairing for artwork file
  operations
 
 ---
@@ -311,7 +311,7 @@ index eaa1a7b..4e350d3 100644
 From f7ebf4d3441ccd6e0c6bd662eff860588a3c8232 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:18 +0100
-Subject: [PATCH 03/16] fix(overprint): move filesystem work off the hub thread
+Subject: [PATCH 03/18] fix(overprint): move filesystem work off the hub thread
 
 ---
  src/server/effects/overprint.js | 39 +++++++++++++++++++++++++++++++--
@@ -409,7 +409,7 @@ index cf7e582..61e4eaa 100644
 From e1fb5f3c06d819cd753be98d6299238bb8c07428 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 04/16] feat(overprint): embed the artwork editor in the
+Subject: [PATCH 04/18] feat(overprint): embed the artwork editor in the
  workspace
 
 ---
@@ -972,7 +972,7 @@ index 0000000..2e2202d
 From a6112fe81cd653df785ee8d94aa82c95fd26f72b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 05/16] docs(overprint): explain local builds and integration
+Subject: [PATCH 05/18] docs(overprint): explain local builds and integration
  limits
 
 ---
@@ -1071,7 +1071,7 @@ index 0000000..38cb6cf
 From a90160ed4671e373f175a5827f9c910462c8f066 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:44 +0100
-Subject: [PATCH 06/16] feat(overprint): bridge MCP tools to live editor
+Subject: [PATCH 06/18] feat(overprint): bridge MCP tools to live editor
  sessions
 
 ---
@@ -1446,7 +1446,7 @@ index 0000000..f9e6732
 From c09605bb0f96ec35176472d43148c55544805b0e Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:56 +0100
-Subject: [PATCH 07/16] fix(overprint): accept partial artwork transforms
+Subject: [PATCH 07/18] fix(overprint): accept partial artwork transforms
 
 ---
  src/core/mcp.bend               |  4 ++--
@@ -1518,7 +1518,7 @@ index f9e6732..a9bf744 100644
 From bceb1140f910176a78b415a5bcdf47ea3adda2c3 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:38:50 +0100
-Subject: [PATCH 08/16] fix(overprint): renew editor ownership before command
+Subject: [PATCH 08/18] fix(overprint): renew editor ownership before command
  delivery
 
 ---
@@ -1600,7 +1600,7 @@ index a9bf744..fece098 100644
 From 6eb973c6b394c4a879db55dea0acf38d2785f83f Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:52:28 +0100
-Subject: [PATCH 09/16] fix(overprint): read large artwork HTTP bodies without
+Subject: [PATCH 09/18] fix(overprint): read large artwork HTTP bodies without
  recursion
 
 ---
@@ -1722,7 +1722,7 @@ index 0000000..09fd154
 From c74e30ec264e31d9e42c0d64aeda2f52411fb105 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:35 +0100
-Subject: [PATCH 10/16] feat(overprint): apply agent artwork tools in the live
+Subject: [PATCH 10/18] feat(overprint): apply agent artwork tools in the live
  editor
 
 ---
@@ -2101,7 +2101,7 @@ index 2909093..bf0222f 100644
 From d2c4d1beb5bf9be6038da1252b084daecfb26592 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:52 +0100
-Subject: [PATCH 11/16] docs(overprint): document live agent workflow and
+Subject: [PATCH 11/18] docs(overprint): document live agent workflow and
  verification
 
 ---
@@ -2151,7 +2151,7 @@ index 38cb6cf..ac4bc32 100644
 From e6c21a9686e9604a7e6c103e8f7fc26c41400b0b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:27 +0100
-Subject: [PATCH 12/16] feat(overprint): place live artwork by grid cells and
+Subject: [PATCH 12/18] feat(overprint): place live artwork by grid cells and
  named regions
 
 ---
@@ -2488,7 +2488,7 @@ index bf0222f..f7dffed 100644
 From f267591c5ab230223721e0a929bf005e0df9e470 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:30 +0100
-Subject: [PATCH 13/16] docs(overprint): explain grid references and region
+Subject: [PATCH 13/18] docs(overprint): explain grid references and region
  placement
 
 ---
@@ -2529,7 +2529,7 @@ index ac4bc32..f6fac34 100644
 From aa117931c43d158e169481c01c9778360b548712 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 21:16:22 +0100
-Subject: [PATCH 14/16] feat(overprint): match the embedded editor to Backplane
+Subject: [PATCH 14/18] feat(overprint): match the embedded editor to Backplane
  appearance
 
 ---
@@ -2612,7 +2612,7 @@ index 27764a7..8f01293 100644
 From 28d1ce7024b9100025f2eaafd7b7000f63cd30dd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 22:15:39 +0100
-Subject: [PATCH 15/16] feat(overprint): edit saved artwork without an open
+Subject: [PATCH 15/18] feat(overprint): edit saved artwork without an open
  viewer
 
 ---
@@ -3203,7 +3203,7 @@ index 0000000..6a60886
 From 8c5591cdb65f866d168b4cbebd0c704f5e04316b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 22:15:51 +0100
-Subject: [PATCH 16/16] docs(overprint): document background artwork editing
+Subject: [PATCH 16/18] docs(overprint): document background artwork editing
  and verification
 
 ---
@@ -3240,6 +3240,204 @@ index 9be0c11..9a51ddf 100644
 +The closed-tab tests cover real MCP additions, invalid SVG and stale revisions, opening during a background edit, automatic reloading, and a manual edit during that reload. The helper also passed SIGTERM/SIGINT cleanup checks with an active Chrome request.
 +
 +The original closed-tab request was also completed through a real configured agent chat on a private 555 timer board. It saved one 5 × 5 mm Swiss flag at the bottom-left; a fresh viewer reopened it and verified the native PCB hash was unchanged. Eight Backplane browser workflows and 19 storage/broker tests passed. Hub shutdown was separately checked for SIGTERM and SIGINT.
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 071777a1cdefabbc427a3253ebbb3281662d7c83 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Mon, 26 Oct 2026 02:54:00 +0100
+Subject: [PATCH 17/18] fix(overprint): reconcile live sessions before every
+ agent command
+
+Polling renewed ownership indefinitely without checking disk freshness. Inspect returned stale success and later saves hit CAS conflicts. Check source and artwork revisions before dispatch, reload only clean sessions, invalidate old command revisions, and preserve dirty or concurrent local edits. Verified all 13 browser workflows and 19 storage/broker tests. Full PROOF remains blocked by the unchanged late CONTENTEQ import parse failure.
+---
+ src/web/overprint-agent.js    | 36 +++++++++++++--------
+ src/web/overprint-session.js  |  2 +-
+ test/overprint/agent.spec.mjs | 59 +++++++++++++++++++++++++++++++++--
+ 3 files changed, 81 insertions(+), 16 deletions(-)
+
+diff --git a/src/web/overprint-agent.js b/src/web/overprint-agent.js
+index cbea873..ec8ae8e 100644
+--- a/src/web/overprint-agent.js
++++ b/src/web/overprint-agent.js
+@@ -43,6 +43,27 @@ export const applyCommand = async (session, command, save, signal) => {
+   catch(error) { return {ok:false,applied:true,id,revision:revisionOf(session),error:`The edit is visible locally but saving failed: ${error.message}. Inspect before retrying to avoid duplicating it.`}; }
+   return {ok:true,id,revision:revisionOf(session),saved:true};
+ };
++// A polling lease proves ownership, not that its document still matches disk.
++export async function reconcileSession(session, request, signal) {
++  if (session.pending) await session.pending.catch(()=>{});
++  signal.throwIfAborted();
++  const edits=session.edits, changed=new AbortController();
++  const guarded=AbortSignal.any([signal,changed.signal]);
++  const stop=session.editor.subscribe(()=>changed.abort());
++  try {
++    const opened=await request(session.thread,{op:'open',path:session.path},guarded);
++    if (session.edits!==edits || guarded.aborted) throw new Error('The document changed while reconnecting. Your edits were preserved.');
++    if (opened.sourceHash!==session.sourceHash) throw new Error('The PCB changed. Refresh it before reconnecting.');
++    if (opened.revision===session.revision) return;
++    if (session.edits!==session.saved) throw new Error('Artwork changed in another session. Your unsaved edits were preserved. Download them before reopening.');
++    if (!opened.document) throw new Error('The saved artwork was removed. Download your project before reopening.');
++    session.reconciling=true;
++    if (!await session.editor.restore(opened.document,{signal:guarded})) throw new Error('The latest artwork could not be reopened. Your edits were preserved.');
++    clearTimeout(session.timer); session.revision=opened.revision; session.saved=session.edits;
++    session.identity=crypto.randomUUID(); session.error='';
++    for (const listener of session.listeners) listener();
++  } finally {session.reconciling=false;stop();}
++}
+ export function connectAgent(session, request, save, status) {
+   const client = crypto.randomUUID();
+   const lifetime = new AbortController();
+@@ -55,18 +76,7 @@ export function connectAgent(session, request, save, status) {
+         if (!connected) {
+           const connection=await call({op:'connect',revision:session.revision});
+           if (connection.reopen) {
+-            if (session.pending || session.edits!==session.saved) throw new Error('Background artwork changed while you have unsaved edits. Save or download them before reopening.');
+-            const edits=session.edits, changed=new AbortController();
+-            const signal=AbortSignal.any([lifetime.signal,changed.signal]);
+-            const stop=session.editor.subscribe(()=>changed.abort());
+-            try {
+-              const opened=await request(session.thread,{op:'open',path:session.path},signal);
+-              if (session.edits!==edits || signal.aborted) throw new Error('The document changed while reconnecting. Your edits were preserved.');
+-              if (!opened.document || opened.sourceHash!==session.sourceHash) throw new Error('The PCB changed. Refresh it before reconnecting.');
+-              if (!await session.editor.restore(opened.document,{signal})) throw new Error('The latest artwork could not be reopened. Your edits were preserved.');
+-              clearTimeout(session.timer); session.revision=opened.revision; session.saved=session.edits;
+-              for (const listener of session.listeners) listener();
+-            } finally {stop();}
++            await reconcileSession(session,request,lifetime.signal);
+             continue;
+           }
+           connected=true; status('AI connected');
+@@ -78,7 +88,7 @@ export function connectAgent(session, request, save, status) {
+         if (!Number.isFinite(deadline) || deadline <= Date.now()) result={ok:false,error:'This artwork command expired. Inspect before retrying.'};
+         else {
+           const signal = AbortSignal.any([lifetime.signal,AbortSignal.timeout(Math.max(1,deadline-Date.now()))]);
+-          try { result = await applyCommand(session,command,save,signal); }
++          try { await reconcileSession(session,request,signal); result = await applyCommand(session,command,save,signal); }
+           catch(error) { result={ok:false,error:error.message,revision:revisionOf(session)}; }
+         }
+         if (!stopped) await call({op:'reply',id:command.id,result});
+diff --git a/src/web/overprint-session.js b/src/web/overprint-session.js
+index 8a6cabc..3096434 100644
+--- a/src/web/overprint-session.js
++++ b/src/web/overprint-session.js
+@@ -84,7 +84,7 @@ const createSession = async (thread, path) => {
+     }
+     session.unsubscribe = editor.subscribe(() => {
+       session.edits++; notify(session); clearTimeout(session.timer);
+-      if (!session.error && !session.blocked) session.timer = setTimeout(() => save(session).catch(() => {}), 600);
++      if (!session.reconciling && !session.error && !session.blocked) session.timer = setTimeout(() => save(session).catch(() => {}), 600);
+     });
+     editor.setPlacementGridVisible(true);
+     sessions.set(key, session);
+diff --git a/test/overprint/agent.spec.mjs b/test/overprint/agent.spec.mjs
+index 290ec6a..3354b06 100644
+--- a/test/overprint/agent.spec.mjs
++++ b/test/overprint/agent.spec.mjs
+@@ -1,5 +1,5 @@
+ import {test,expect} from '@playwright/test';
+-import {readFileSync} from 'node:fs';
++import {readFileSync,writeFileSync} from 'node:fs';
+ import {createHmac} from 'node:crypto';
+ const origin=process.env.OVERPRINT_TEST_ORIGIN||'http://127.0.0.1:40456';
+ const home='/private/tmp/backplane-overprint-dev';
+@@ -30,7 +30,7 @@ const enter=async page=>{
+ };
+ test.afterEach(async({page})=>{
+  const close=page.getByRole('button',{name:'Close the viewer',exact:true});
+- if(await close.isVisible()){await close.click();await expect(page.locator('bp-overprint')).toBeHidden();}
++ if(await close.isVisible()){const disconnected=page.waitForResponse(r=>r.url().includes('/overprint?thread=') && r.request().postDataJSON()?.op==='disconnect').catch(()=>{});await close.click();await disconnected;await expect(page.locator('bp-overprint')).toBeHidden();}
+ });
+ test('MCP adds a Swiss flag live, respects revisions, saves, reopens and shares Undo',async({page})=>{
+  await enter(page);
+@@ -64,3 +64,58 @@ test('MCP adds a Swiss flag live, respects revisions, saves, reopens and shares
+  expect(readFileSync(project+'/'+path)).toEqual(pcb);
+  await page.screenshot({path:'build/overprint/agent-swiss-flag.png',fullPage:true});
+ });
++
++for (const operation of ['inspect','mutate']) test(`a connected editor reconciles a newer sidecar before ${operation}`,async({page})=>{
++ await enter(page);await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ const before=await tool('overprint_inspect');expect(before.ok).toBe(true);
++ const file=project+'/test-board.overprint';
++ const document=JSON.parse(readFileSync(file,'utf8'));
++ const marker={kind:'layer',id:crypto.randomUUID(),name:'External saved layer '+Date.now(),side:'front',visible:true,source:'',x:0,y:0,width:1,height:1,rotation:0};
++ document.artwork.push(marker);writeFileSync(file,JSON.stringify(document));
++ if(operation==='mutate'){
++  const result=await tool('overprint_add_svg',{expected_revision:before.revision,svg,name:'Must not become a ghost edit',side:'front',x:10,y:20,width:5,height:5});
++  expect(result.ok).toBe(false);expect(result.applied).not.toBe(true);
++ }
++ const current=await tool('overprint_inspect');expect(current.ok,JSON.stringify(current)).toBe(true);
++ expect(current.artwork.some(item=>item.id===marker.id)).toBe(true);
++ expect(current.artwork.some(item=>item.name==='Must not become a ghost edit')).toBe(false);
++ expect(current.revision).not.toBe(before.revision);
++ await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++});
++
++test('a dirty live editor reports a conflict instead of stale successful inspection',async({page})=>{
++ await enter(page);await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ const file=project+'/test-board.overprint',saved=readFileSync(file,'utf8');
++ writeFileSync(file,saved+'\n');
++ await editor(page).getByRole('button',{name:'Add layer',exact:true}).click();
++ await expect(editor(page).getByText(/Artwork changed in another session/)).toBeVisible();
++ const local=await editor(page).locator('overprint-editor').evaluate(el=>el.controller.getDocument().artwork.at(-1).id);
++ const result=await tool('overprint_inspect');expect(result.ok,JSON.stringify(result)).toBe(false);
++ expect(result.error).toMatch(/unsaved edits were preserved/);
++ expect(await editor(page).locator('overprint-editor').evaluate((el,id)=>el.controller.getDocument().artwork.some(a=>a.id===id),local)).toBe(true);
++ expect(readFileSync(file,'utf8')).toBe(saved+'\n');
++});
++
++test('a changed PCB source cannot be inspected as the old live geometry',async({page})=>{
++ await enter(page);await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ const file=project+'/'+path,source=readFileSync(file);
++ try {
++  writeFileSync(file,Buffer.concat([source,Buffer.from('\n')]));
++  const result=await tool('overprint_inspect');expect(result.ok).toBe(false);expect(result.error).toMatch(/PCB changed/);
++ } finally {writeFileSync(file,source);}
++});
++test('a manual edit interrupts command preflight without being discarded',async({page})=>{
++ await enter(page);await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
++ const file=project+'/test-board.overprint';writeFileSync(file,readFileSync(file,'utf8')+'\n');
++ let release,started;const gate=new Promise(r=>release=r),seen=new Promise(r=>started=r);let held=false;
++ await page.route('**/overprint?thread=*',async route=>{
++  if(route.request().postDataJSON()?.op==='open' && !held){held=true;started();await gate;}
++  try{await route.continue();}catch{}
++ });
++ const inspecting=tool('overprint_inspect');await seen;
++ await editor(page).getByRole('button',{name:'Add layer',exact:true}).click();
++ const local=await editor(page).locator('overprint-editor').evaluate(el=>el.controller.getDocument().artwork.at(-1).id);
++ release();const result=await inspecting;expect(result.ok).toBe(false);
++ expect(await editor(page).locator('overprint-editor').evaluate((el,id)=>el.controller.getDocument().artwork.some(a=>a.id===id),local)).toBe(true);
++ expect(JSON.parse(readFileSync(file,'utf8')).artwork.some(a=>a.id===local)).toBe(false);
++});
+-- 
+2.50.1 (Apple Git-155)
+
+
+From dd53465d14a0d6133acb405b107b7649df5058af Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Mon, 26 Oct 2026 02:54:15 +0100
+Subject: [PATCH 18/18] docs(overprint): explain live session freshness and
+ recovery
+
+---
+ docs/overprint.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/docs/overprint.md b/docs/overprint.md
+index 9a51ddf..2a6fd0d 100644
+--- a/docs/overprint.md
++++ b/docs/overprint.md
+@@ -106,3 +106,9 @@ Fresh live connections compare their loaded sidecar revision with disk. A clean
+ The closed-tab tests cover real MCP additions, invalid SVG and stale revisions, opening during a background edit, automatic reloading, and a manual edit during that reload. The helper also passed SIGTERM/SIGINT cleanup checks with an active Chrome request.
+ 
+ The original closed-tab request was also completed through a real configured agent chat on a private 555 timer board. It saved one 5 × 5 mm Swiss flag at the bottom-left; a fresh viewer reopened it and verified the native PCB hash was unchanged. Eight Backplane browser workflows and 19 storage/broker tests passed. Hub shutdown was separately checked for SIGTERM and SIGINT.
++
++## Live session freshness
++
++A lease proves renderer ownership, not disk freshness. Before every live AI inspection or mutation, the renderer opens the current saved PCB/artwork through safe storage and compares both hashes. Newer artwork automatically replaces a clean cached document and rotates its AI revision identity, so a mutation based on an older inspection is rejected before changing the canvas. A changed PCB requires explicit refresh. Unsaved work or edits made during the check are retained and reported as a conflict; inspection does not return stale artwork as a successful result. Saves retain the final compare-and-swap check for writes racing after preflight.
++
++Thirteen browser workflows passed, including newer sidecars during live polling, stale mutations, dirty-session inspection, changed PCB sources and interrupted preflight. Nineteen storage/broker tests passed. Existing desktop/browser windows must reload once to receive this client update. A private board's conflicting local document was backed up, its current saved portrait and front/back flags reopened, and native PCB bytes verified unchanged.
 -- 
 2.50.1 (Apple Git-155)
 

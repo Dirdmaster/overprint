@@ -17,7 +17,7 @@ Build this Overprint checkout's editor first, then follow Backplane's normal too
 
 - Editor package: build, typecheck, eight unit tests and 37 browser tests passed, including cancellation during asynchronous document restore.
 - Backplane: 19 storage/broker tests, pairing/auth checks, targeted web/server root checks and authenticated real-service tests passed.
-- Eight actual Backplane browser workflows passed: save/reopen, conflicts, independent PCBs, live MCP/Undo, placement guides, closed-tab edits, opening during background work, and preserving manual edits during automatic reload.
+- Thirteen actual Backplane browser workflows passed: save/reopen, conflicts, independent PCBs, live MCP/Undo, placement guides, closed-tab edits, opening during background work, preserving manual edits during automatic reload, and five live-session freshness regressions.
 - 100/500 KB artwork saves and MCP command/reply round trips passed after fixing a recursive HTTP body slice.
 - A real configured agent loaded the skill and added an 8 mm Swiss flag to a private copy of the current NFC board through chat. A fresh reopen verified the saved flag and unchanged original/copied PCB hashes. Private files remain outside this patch.
 - The original 5 mm Swiss flag request completed through a real agent chat on a private 555 timer board with the tab closed. A fresh reopen verified exactly one flag and an unchanged native PCB hash.
@@ -32,7 +32,7 @@ The local branch name is provisional pending an approved public issue. Nothing i
 
 Ask in the project thread, with or without the Overprint tab open. The bundled skill explains how to inspect the document, supply the current revision, add self-contained SVG and verify the saved result. The tools are `overprint_inspect`, `overprint_add_svg`, `overprint_transform`, `overprint_remove` and `overprint_place`.
 
-A connected editor receives edits live with normal Undo. Otherwise the hub runs a disposable local background editor and saves the existing sidecar. Background requests do not retain Undo across sessions. Opening a clean viewer automatically reloads newer saved artwork; a manual edit cancels that reload and keeps local changes. Existing source/revision conflict checks still apply.
+A connected editor receives edits live with normal Undo. Otherwise the hub runs a disposable local background editor and saves the existing sidecar. Background requests do not retain Undo across sessions. Every live AI operation checks current saved artwork and PCB hashes. Newer artwork automatically reloads into a clean editor and invalidates older AI revision tokens. Unsaved or concurrent local edits are preserved and reported as a conflict instead of returning stale successful inspection. A changed PCB requires explicit refresh. Saves retain their final source/revision conflict checks. Existing desktop/browser windows need one reload to receive this client update.
 
 Background editing requires installed Chrome (or `BACKPLANE_CHROME`) and the rebuilt bundled `backplane-browser` helper. It sends no board data outside the hub. Requests are bounded to 30 seconds, four concurrent documents and one operation per thread/PCB. Inspect before retrying a timeout.
 
