@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEditorKeyboard } from '../../composables/editor/editorState'
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useCanvasToolState } from '../../composables/canvas/useCanvasToolState'
 import { useComposition } from '../../composables/project/useComposition'
@@ -88,13 +89,13 @@ const escape = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && editorOwnsEvent(editor, event)) cancel()
 }
 watch([active, () => props.side, board], cancel)
+useEditorKeyboard(editor, 'keydown', escape)
 onMounted(() => {
-  window.addEventListener('keydown', escape)
   window.addEventListener('blur', cancel)
 })
 onBeforeUnmount(() => {
   cancel()
-  window.removeEventListener('keydown', escape)
+
   window.removeEventListener('blur', cancel)
 })
 </script>

@@ -1,3 +1,4 @@
+import { useEditorState, useEditorKeyboard } from '../editor/editorState'
 import { useArtwork } from './useArtwork'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { isArtworkLocked, type Artwork } from '../../utils/artwork'
@@ -42,7 +43,8 @@ export const useLayerDrag = () => {
     if (!row.contains(event.relatedTarget as Node | null)) dropTarget.value = null
   }
   const key = (event: KeyboardEvent) => { if (event.key === 'Escape') clear() }
-  onMounted(() => { window.addEventListener('keydown', key); window.addEventListener('blur', clear) })
-  onBeforeUnmount(() => { window.removeEventListener('keydown', key); window.removeEventListener('blur', clear) })
+  useEditorKeyboard(useEditorState(), 'keydown', key)
+  onMounted(() => window.addEventListener('blur', clear))
+  onBeforeUnmount(() => window.removeEventListener('blur', clear))
   return { dragging, dropTarget, start, over, drop, clear, leave }
 }

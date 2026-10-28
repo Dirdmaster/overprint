@@ -1,4 +1,4 @@
-import { useEditorState, editorOwnsEvent, editorEventTarget } from '../editor/editorState'
+import { useEditorKeyboard, useEditorState, editorOwnsEvent, editorEventTarget } from '../editor/editorState'
 import { onMounted, onBeforeUnmount } from 'vue'
 import { useCanvasToolState } from './useCanvasToolState'
 export const useCanvasTools = () => {
@@ -21,13 +21,14 @@ export const useCanvasTools = () => {
   }
   const releaseSpace = (event: KeyboardEvent) => { if (event.code === 'Space') holdingSpace.value = false }
   const resetSpace = () => { holdingSpace.value = false }
+  useEditorKeyboard(state, 'keydown', keyDown)
+  useEditorKeyboard(state, 'keyup', releaseSpace)
   onMounted(() => {
-    window.addEventListener('keydown', keyDown)
+    // Release Hand even if focus moves outside this editor while Space is held.
     window.addEventListener('keyup', releaseSpace)
     window.addEventListener('blur', resetSpace)
   })
   onBeforeUnmount(() => {
-    window.removeEventListener('keydown', keyDown)
     window.removeEventListener('keyup', releaseSpace)
     window.removeEventListener('blur', resetSpace)
   })

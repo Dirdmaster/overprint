@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEditorKeyboard } from '../../composables/editor/editorState'
 import {
   useEditorState,
   editorOwnsEvent,
@@ -354,15 +355,14 @@ const key = (event: KeyboardEvent) => {
     leave()
   }
 }
+useEditorKeyboard(editorState, 'keydown', key)
 onMounted(() => {
   window.addEventListener('blur', blur)
-  window.addEventListener('keydown', key)
 })
 onBeforeUnmount(() => {
   blur()
   artworkPaint?.dispose()
   window.removeEventListener('blur', blur)
-  window.removeEventListener('keydown', key)
 })
 </script>
 

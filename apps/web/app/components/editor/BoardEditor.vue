@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEditorKeyboard } from '../../composables/editor/editorState'
 import { useArtwork } from '../../composables/artwork/useArtwork'
 import { useCanvasView } from '../../composables/canvas/useCanvasView'
 import { useCanvasTools } from '../../composables/canvas/useCanvasTools'
@@ -97,8 +98,8 @@ const artworkKey = (event: KeyboardEvent) => {
     removeSelected()
   }
 }
-onMounted(() => window.addEventListener('keydown', artworkKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', artworkKey))
+useEditorKeyboard(editorState, 'keydown', artworkKey)
+
 const { side, silk, maskColor, components, board: compositionBoard } = useComposition()
 watch(side, (value) => {
   selection.value = isNativeSilk(selection.value) ? nativeSilkId(value) : null
