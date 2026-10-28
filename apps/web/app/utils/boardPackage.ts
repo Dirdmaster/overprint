@@ -4,6 +4,7 @@ import { validateFabrication, type Fabrication } from './fabrication'
 
 export type Polygon = { outer: number[][]; holes: number[][][] }
 export type BoardPackage = {
+  sourceSnapshot?: { kind: 'kicad-snapshot'; sourceHash: string; boardId: string; exportedAt: string }
   browserImport?: { warnings: string[] }
   syncSource?: { url: string; boardId: string }
   name: string

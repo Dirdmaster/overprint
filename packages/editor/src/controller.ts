@@ -48,7 +48,7 @@ export interface EditorController extends EditorControls {
   getDocument(): EditorDocument
   subscribe(listener: () => void): () => void
   loadBoard(file: File): Promise<void>
-  replaceBoard(board: BoardPackage): void
+  replaceBoard(board: BoardPackage, options?: { allowBoundsChange?: boolean }): void
   restore(document: EditorDocument, options?: { signal?: AbortSignal }): Promise<boolean>
   addGraphic(file: File): Promise<void>
   addGraphicAt(file: File, placement: GraphicPlacement, options?: GraphicImportOptions): Promise<string>
@@ -153,11 +153,14 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       if (current.signal.aborted || !session.alive.value || generation !== currentGeneration) return
       c.openBoard(next); session.guides.pending.value = undefined; session.guides.drawing.value = false; c.maskColor.value = options.mask || '#161616'
     },
-    replaceBoard(next) {
+    replaceBoard(next, { allowBoundsChange = false } = {}) {
       live(); validateProjectBoard(next); assertProjectSize(JSON.stringify({ board: next }))
       const bounds = c.board.value!.bounds
-      if (['x','y','width','height'].some(key => bounds[key as keyof typeof bounds] !== next.bounds[key as keyof typeof bounds]))
+      if (typeof allowBoundsChange !== 'boolean') throw new Error('Invalid bounds refresh option.')
+      if (!allowBoundsChange && ['x','y','width','height'].some(key => bounds[key as keyof typeof bounds] !== next.bounds[key as keyof typeof bounds]))
         throw new Error('Board refresh requires the same coordinate bounds. Load a new board to reset artwork.')
+      try { validatePlacement(c.placement.value, next.bounds) }
+      catch { throw new Error('Named placement regions extend outside the new board bounds. Review those regions before refreshing.') }
       reset(); c.board.value = copy(next)
     },
     async restore(document, options = {}) {

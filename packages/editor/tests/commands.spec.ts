@@ -122,3 +122,45 @@ test('preview rejects unbounded sizes and cancelled requests without editing', a
   })
   expect(result).toEqual({ rejected: [true, true, true], unchanged: true })
 })
+
+test('explicit bounds-changing refresh preserves artwork and never silently drops named regions', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0]
+    await editor.addGraphicAt(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>'], 'a.svg'), { name: 'Preserved', side: 'front', x: 35, y: 25, width: 3, height: 3 })
+    editor.addPlacementRegion({ name: 'Logo', side: 'front', x: 30, y: 20, width: 8, height: 8 })
+    const before = editor.getDocument(), next = { ...before.board, bounds: { x: 0, y: 0, width: 50, height: 35 }, outline: 'M0 0L50 0L50 35L0 35Z' }
+    let defaultRejected = false
+    try { editor.replaceBoard(next) } catch { defaultRejected = true }
+    editor.replaceBoard(next, { allowBoundsChange: true })
+    const expanded = editor.getDocument()
+    let regionRejected = false
+    try { editor.replaceBoard({ ...next, bounds: { x: 0, y: 0, width: 20, height: 20 } }, { allowBoundsChange: true }) } catch { regionRejected = true }
+    return { before, defaultRejected, expanded, regionRejected, final: editor.getDocument() }
+  })
+  expect(result.defaultRejected).toBe(true)
+  expect(result.expanded.board.bounds).toEqual({ x: 0, y: 0, width: 50, height: 35 })
+  expect(result.expanded.artwork).toEqual(result.before.artwork)
+  expect(result.expanded.placement).toEqual(result.before.placement)
+  expect(result.regionRejected).toBe(true)
+  expect(result.final).toEqual(result.expanded)
+})
+
+test('native snapshot provenance round-trips only with bounded, credential-free identity', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0], board = editor.getDocument().board
+    const sourceSnapshot = { kind: 'kicad-snapshot', sourceHash: 'a'.repeat(64), boardId: 'native-board-1', exportedAt: '2026-10-28T12:00:00.000Z' }
+    editor.replaceBoard({ ...board, sourceSnapshot })
+    await editor.restore(editor.getDocument())
+    const document = editor.getDocument()
+    const rejected = []
+    for (const patch of [{ sourceHash: 'bad' }, { boardId: 'x'.repeat(101) }, { exportedAt: 'not-a-date' }, { token: 'must-not-persist' }]) {
+      try { editor.replaceBoard({ ...board, sourceSnapshot: { ...sourceSnapshot, ...patch } }); rejected.push(false) } catch { rejected.push(true) }
+    }
+    return { identity: document.board.sourceSnapshot, rejected, unchanged: JSON.stringify(document) === JSON.stringify(editor.getDocument()) }
+  })
+  expect(result.identity).toMatchObject({ kind: 'kicad-snapshot', boardId: 'native-board-1' })
+  expect(result.rejected).toEqual([true, true, true, true])
+  expect(result.unchanged).toBe(true)
+})

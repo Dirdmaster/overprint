@@ -67,6 +67,10 @@ export const validateProjectBoard = (b: BoardPackage): void => {
     const source = b.syncSource
     if (!source || typeof source.url !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(source.url) || typeof source.boardId !== 'string' || !source.boardId || source.boardId.length > 100) throw new Error('Invalid board sync identity.')
   }
+  if (b.sourceSnapshot !== undefined) {
+    const source = b.sourceSnapshot
+    if (!source || typeof source !== 'object' || Object.keys(source).some(key => !['kind', 'sourceHash', 'boardId', 'exportedAt'].includes(key)) || source.kind !== 'kicad-snapshot' || typeof source.sourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(source.sourceHash) || typeof source.boardId !== 'string' || !source.boardId || source.boardId.length > 100 || /[\x00-\x1f]/.test(source.boardId) || typeof source.exportedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(source.exportedAt) || !Number.isFinite(Date.parse(source.exportedAt)) || new Date(source.exportedAt).toISOString() !== source.exportedAt) throw new Error('Invalid native board snapshot identity.')
+  }
   if (b.browserImport !== undefined && (!b.browserImport || !Array.isArray(b.browserImport.warnings) || b.browserImport.warnings.length > 20 || !b.browserImport.warnings.every((warning: unknown) => typeof warning === 'string' && warning.length <= 500))) throw new Error('Invalid PCB import information.')
   if (b.models !== undefined) b.models = validateBoardModels(b.models)
   if (b.fabrication !== undefined) validateFabrication(b.fabrication)
