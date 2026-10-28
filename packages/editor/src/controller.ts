@@ -48,6 +48,7 @@ export interface EditorController extends EditorControls {
   restore(document: EditorDocument, options?: { signal?: AbortSignal }): Promise<boolean>
   addGraphic(file: File): Promise<void>
   addGraphicAt(file: File, placement: GraphicPlacement, options?: GraphicImportOptions): Promise<string>
+  replaceGraphic(id: string, file: File, options?: GraphicImportOptions): Promise<void>
   transformGraphic(id: string, patch: GraphicTransform): void
   removeGraphic(id: string): void
   addText(drawing: TextDefinition, x: number, y: number): Promise<string | null>
@@ -179,6 +180,21 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       a.items.value.push({ id, name, side, x, y, width, height, source: imported.source, rotation: 0, visible: true })
       a.selection.value = id
       return id
+    },
+    async replaceGraphic(id, file, { signal, deadline } = {}) {
+      const guard = () => {
+        signal?.throwIfAborted()
+        if (deadline !== undefined && (!Number.isFinite(deadline) || Date.now() >= deadline)) throw new Error('The artwork import deadline expired.')
+      }
+      const item = graphic(id)
+      if (item.library) throw new Error('Detach linked artwork before replacing its SVG.')
+      guard()
+      const current = revision
+      const imported = await readArtwork(file)
+      live(); guard()
+      if (revision !== current) throw new Error('The document changed while importing. Inspect it and retry.')
+      graphic(id)
+      a.edit(id, { source: imported.source, drawing: undefined, gold: undefined })
     },
     transformGraphic(id, patch) {
       graphic(id); transform(patch)
