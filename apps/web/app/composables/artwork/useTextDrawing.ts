@@ -12,12 +12,13 @@ export const useTextDrawing = () => {
   let alive = true, generation = 0
   const cancelEdit = () => { generation++; lastEdit = undefined; committedItem.value = undefined }
   onScopeDispose(() => { alive = false; generation++ })
-  const addText = async (definition: TextDefinition, side: string, x: number, y: number) => {
+  const addText = async (definition: TextDefinition, side: string, x: number, y: number, beforeCommit?: () => void) => {
     if (!['front', 'back'].includes(side) || ![x, y].every(n => Number.isFinite(n) && Math.abs(n) <= 10000)) throw new Error('Invalid text placement.')
     const currentBoard = board.value, operation = ++generation
     const parentId = artwork.destination(side)
     const rendered = await outlineText(definition)
     if (!alive || currentBoard !== board.value || operation !== generation) return null
+    beforeCommit?.()
     if (!artwork.canAdd.value) throw new Error('This project already has 100 layers, folders, and graphics.')
     const id = crypto.randomUUID()
     artwork.checkpoint()
@@ -25,13 +26,14 @@ export const useTextDrawing = () => {
     artwork.selection.value = id
     return id
   }
-  const editText = async (id: string, patch: Partial<TextDefinition>, group?: object) => {
+  const editText = async (id: string, patch: Partial<TextDefinition>, group?: object, beforeCommit?: () => void) => {
     const item = artwork.items.value.find(item => item.id === id)
     if (item?.drawing?.type !== 'text') throw new Error('Select editable text.')
     if (!artwork.canPatch(id, { source: item.source })) return false
     const currentBoard = board.value, operation = ++generation
     const rendered = await outlineText({ ...physicalText(item), ...patch })
     if (!alive || currentBoard !== board.value || operation !== generation || artwork.items.value.find(value => value.id === id) !== item || !artwork.canPatch(id, { source: rendered.source })) return false
+    beforeCommit?.()
     if (item.source === rendered.source && JSON.stringify(item.drawing) === JSON.stringify(rendered.drawing)) return true
     const now = Date.now()
     const merge = group && lastEdit?.group === group && lastEdit.item === item && lastEdit.history === artwork.past.value && !artwork.future.value.length && now - lastEdit.time < 1000

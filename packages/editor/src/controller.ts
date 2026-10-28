@@ -56,8 +56,8 @@ export interface EditorController extends EditorControls {
   recolorGraphic(id: string, from: string | null, to: string): void
   transformGraphic(id: string, patch: GraphicTransform): void
   removeGraphic(id: string): void
-  addText(drawing: TextDefinition, x: number, y: number): Promise<string | null>
-  editText(id: string, patch: Partial<TextDefinition>): Promise<boolean>
+  addText(drawing: TextDefinition, x: number, y: number, options?: GraphicImportOptions & { side?: 'front' | 'back' }): Promise<string | null>
+  editText(id: string, patch: Partial<TextDefinition>, options?: GraphicImportOptions): Promise<boolean>
   addShape(drawing: ShapeDefinition, x: number, y: number): string
   editShape(id: string, patch: Partial<ShapeDefinition>): void
   convertToSvg(id: string): void
@@ -268,8 +268,28 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       if (item.library && a.items.value.some(member => member.library?.instanceId === item.library!.instanceId && isArtworkLocked(a.items.value, member.id))) throw new Error('A linked graphic is locked.')
       a.remove(id)
     },
-    addText(drawing, x, y) { live(); return session.textDrawing.addText(drawing, c.side.value, x, y) },
-    editText(id, patch) { live(); return session.textDrawing.editText(id, patch) },
+    addText(drawing, x, y, { signal, deadline, side = c.side.value as PlacementSide } = {}) {
+      live()
+      const current = revision
+      const guard = () => {
+        live(); signal?.throwIfAborted()
+        if (deadline !== undefined && (!Number.isFinite(deadline) || Date.now() >= deadline)) throw new Error('The text command expired.')
+        if (revision !== current) throw new Error('The document changed while outlining text. Inspect it and retry.')
+      }
+      guard()
+      return session.textDrawing.addText(drawing, side, x, y, guard)
+    },
+    editText(id, patch, { signal, deadline } = {}) {
+      live()
+      const current = revision
+      const guard = () => {
+        live(); signal?.throwIfAborted()
+        if (deadline !== undefined && (!Number.isFinite(deadline) || Date.now() >= deadline)) throw new Error('The text command expired.')
+        if (revision !== current) throw new Error('The document changed while outlining text. Inspect it and retry.')
+      }
+      guard()
+      return session.textDrawing.editText(id, patch, undefined, guard)
+    },
     addShape(drawing, x, y) { live(); return session.drawing.addShape(drawing, c.side.value, x, y) },
     editShape(id, patch) { live(); session.drawing.editShape(id, patch) },
     convertToSvg(id) { live(); session.drawing.convertToSvg(id) },
