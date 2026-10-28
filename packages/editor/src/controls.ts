@@ -23,6 +23,7 @@ export type EditorViewState = {
     kind: 'graphic' | 'layer' | 'folder'
     side: string
     visible: boolean
+    locked: boolean
     parentId?: string
   }[]
 }
@@ -40,6 +41,8 @@ export interface EditorControls {
   selectLayer(id: string | null): void
   renameLayer(id: string, name: string): void
   setLayerVisibility(id: string, visible: boolean): void
+  setLayerLocked(id: string, locked: boolean): void
+  moveLayer(id: string, targetId: string | null, position: 'before' | 'after' | 'inside'): void
   removeLayer(id: string): void
 }
 export const createControls = (
@@ -85,6 +88,7 @@ export const createControls = (
           kind: item.kind || 'graphic',
           side: item.side,
           visible: item.visible,
+          locked: !!item.locked,
           parentId: item.parentId,
         })),
     }
@@ -154,6 +158,7 @@ export const createControls = (
       layer(id)
       if (!name.trim() || name.length > 200)
         throw new Error('Layer names must contain 1 to 200 characters.')
+      if (!artwork.canPatch(id, { name })) throw new Error('This artwork or a linked graphic is locked.')
       artwork.edit(id, { name })
     },
     setLayerVisibility(id, visible) {
@@ -162,8 +167,27 @@ export const createControls = (
         throw new Error('Invalid layer visibility.')
       artwork.edit(id, { visible })
     },
+    setLayerLocked(id, locked) {
+      layer(id)
+      if (typeof locked !== 'boolean') throw new Error('Invalid layer lock state.')
+      if (!artwork.canPatch(id, { locked })) throw new Error('The parent layer is locked.')
+      artwork.edit(id, { locked })
+    },
+    moveLayer(id, targetId, position) {
+      const item = layer(id)
+      const target = targetId === null ? undefined : layer(targetId)
+      if (!['before', 'after', 'inside'].includes(position)) throw new Error('Invalid layer position.')
+      if (artwork.protectedSubtree(id)) throw new Error('This layer contains locked artwork.')
+      if (target && (target.side !== item.side || (position === 'inside' && !target.kind))) throw new Error('Choose a layer on the same side; only layers and folders contain artwork.')
+      if (targetId === id || artwork.descendants(id).includes(targetId ?? '')) throw new Error('A layer cannot contain itself or its ancestor.')
+      const parent = position === 'inside' ? target : target?.parentId ? layer(target.parentId) : undefined
+      if (parent && !artwork.canPatch(parent.id, { name: parent.name })) throw new Error('The destination layer is locked.')
+      if (item.library && parent) throw new Error('Detach linked artwork before moving it into a folder.')
+      artwork.moveLayer(id, targetId, position)
+    },
     removeLayer(id) {
       layer(id)
+      if (artwork.protectedSubtree(id)) throw new Error('This layer contains locked artwork.')
       artwork.remove(id)
     },
   }

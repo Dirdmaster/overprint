@@ -3,7 +3,7 @@ import { defaultPlacement, placementGrid, resolvePlacement, validatePlacement, t
 import { useTextDrawing } from '../../../apps/web/app/composables/artwork/useTextDrawing'
 import type { TextDefinition } from '../../../apps/web/app/utils/textDrawing'
 import { useDrawing } from '../../../apps/web/app/composables/artwork/useDrawing'
-import type { ShapeDefinition } from '../../../apps/web/app/utils/drawing'
+import { renderDrawing, type ShapeDefinition } from '../../../apps/web/app/utils/drawing'
 import { createApp, effectScope, ref, watch } from 'vue'
 import { useCanvasToolState } from '../../../apps/web/app/composables/canvas/useCanvasToolState'
 import { useCanvasView } from '../../../apps/web/app/composables/canvas/useCanvasView'
@@ -17,6 +17,7 @@ import { parseProject, validateProjectBoard, assertProjectSize, type Composition
 import { importBoardFile } from '../../../apps/web/app/utils/importBoardFile'
 import ImportWorker from '../../../apps/web/app/workers/kicadImport?worker&inline'
 import type { BoardPackage } from '../../../apps/web/app/utils/boardPackage'
+import { normalizeHex } from '../../../apps/web/app/utils/paintColor'
 
 /** Import board geometry without resetting a host's current editing session. */
 export const readBoard = (file: File, signal?: AbortSignal): Promise<BoardPackage> =>
@@ -49,6 +50,7 @@ export interface EditorController extends EditorControls {
   addGraphic(file: File): Promise<void>
   addGraphicAt(file: File, placement: GraphicPlacement, options?: GraphicImportOptions): Promise<string>
   replaceGraphic(id: string, file: File, options?: GraphicImportOptions): Promise<void>
+  recolorGraphic(id: string, from: string | null, to: string): void
   transformGraphic(id: string, patch: GraphicTransform): void
   removeGraphic(id: string): void
   addText(drawing: TextDefinition, x: number, y: number): Promise<string | null>
@@ -195,6 +197,41 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       if (revision !== current) throw new Error('The document changed while importing. Inspect it and retry.')
       graphic(id)
       a.edit(id, { source: imported.source, drawing: undefined, gold: undefined })
+    },
+    recolorGraphic(id, from, to) {
+      const item = graphic(id)
+      if (item.library) throw new Error('Detach linked artwork before recolouring its SVG.')
+      if (item.gold) throw new Error('ENIG artwork is a material opening, not printable ink.')
+      const next = normalizeHex(to), previous = from === null ? null : normalizeHex(from)
+      if (!next || (from !== null && !previous)) throw new Error('Use hex colours for recolouring.')
+      const context = document.createElement('canvas').getContext('2d')!
+      const matches = (value: string) => {
+        if (/^(none|inherit|transparent|currentcolor)$/i.test(value) || /^url\(/i.test(value)) return false
+        if (previous === null) return true
+        context.fillStyle = '#010203'; context.fillStyle = value
+        return normalizeHex(context.fillStyle) === previous
+      }
+      if (item.drawing?.type === 'shape') {
+        const drawing = { ...item.drawing }
+        if (matches(drawing.fill)) drawing.fill = next
+        if (matches(drawing.stroke)) drawing.stroke = next
+        if (JSON.stringify(drawing) === JSON.stringify(item.drawing)) return
+        a.edit(id, { source: renderDrawing(drawing).source, drawing })
+        return
+      }
+      const doc = new DOMParser().parseFromString(item.source, 'image/svg+xml')
+      const root = doc.documentElement
+      if (!root.hasAttribute('fill') && matches('#000000')) root.setAttribute('fill', next)
+      for (const node of [root, ...root.querySelectorAll('*')]) {
+        for (const attribute of ['fill', 'stroke', 'stop-color', 'color']) {
+          const value = node.getAttribute(attribute)
+          if (value !== null && matches(value)) node.setAttribute(attribute, next)
+        }
+        if (node.localName === 'stop' && !node.hasAttribute('stop-color') && matches('#000000')) node.setAttribute('stop-color', next)
+      }
+      const source = new XMLSerializer().serializeToString(root)
+      const drawing = item.drawing?.type === 'text' && matches(item.drawing.fill) ? { ...item.drawing, fill: next } : item.drawing
+      if (source !== item.source) a.edit(id, { source, drawing })
     },
     transformGraphic(id, patch) {
       graphic(id); transform(patch)

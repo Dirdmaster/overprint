@@ -49,3 +49,44 @@ for (const interrupt of ['cancel', 'edit', 'rename']) test(`replacement preserve
   expect(result.rejected).toBe(true)
   expect(result.after).toEqual(result.preserved)
 })
+
+test('recolouring preserves placement and editable metadata while layer locks protect changes', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0]
+    const id = await editor.addGraphicAt(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/><path d="M0 0L1 1" stroke="#fff" fill="none"/></svg>'], 'graphic.svg'), { name: 'Colour test', side: 'front', x: 1, y: 2, width: 3, height: 4 })
+    const before = editor.getDocument()
+    editor.recolorGraphic(id, '#ff0000', '#f97316')
+    const after = editor.getDocument()
+    editor.undo()
+    const undone = editor.getDocument()
+    editor.redo()
+    editor.setLayerLocked(id, true)
+    const locked = editor.getDocument()
+    let rejected = false
+    try { editor.recolorGraphic(id, null, '#202020') } catch { rejected = true }
+    editor.setLayerLocked(id, false)
+    const folder = editor.createLayer('folder')
+    editor.moveLayer(id, folder, 'inside')
+    return { before, after, undone, locked, rejected, final: editor.getDocument(), folder, id }
+  })
+  expect(result.after.artwork[0]).toMatchObject({ ...result.before.artwork[0], source: expect.stringContaining('#f97316') })
+  expect(result.after.artwork[0].source).toContain('stroke="#fff"')
+  expect(result.undone).toEqual(result.before)
+  expect(result.rejected).toBe(true)
+  expect(result.final.artwork.find((a: any) => a.id === result.id)).toMatchObject({ parentId: result.folder, locked: false })
+})
+
+test('recoloured editable shapes survive restore without flattening their geometry', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0]
+    const id = editor.addShape({ type: 'shape', shape: 'rectangle', width: 10, height: 8, radius: 0, fill: '#ff0000', stroke: '#202020', strokeWidth: .2, lineReverse: false }, 2, 3)
+    editor.recolorGraphic(id, '#ff0000', '#f97316')
+    const document = editor.getDocument()
+    await editor.restore(document)
+    return editor.getDocument().artwork.find((item: any) => item.id === id)
+  })
+  expect(result.drawing).toMatchObject({ type: 'shape', fill: '#f97316', stroke: '#202020' })
+  expect(result.source).toContain('fill="#f97316"')
+})
