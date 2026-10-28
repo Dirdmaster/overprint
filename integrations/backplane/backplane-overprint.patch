@@ -1,7 +1,7 @@
 From 915d55247788f0a54a4311f56f03ec53976e27e2 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:48:50 +0100
-Subject: [PATCH 01/41] feat(overprint): add authenticated board and artwork
+Subject: [PATCH 01/42] feat(overprint): add authenticated board and artwork
  storage
 
 ---
@@ -258,7 +258,7 @@ index 0000000..cf7e582
 From 168d51ac16159cac81911c4bbfe39cbe70b21edd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 13:54:19 +0100
-Subject: [PATCH 02/41] fix(overprint): require pairing for artwork file
+Subject: [PATCH 02/42] fix(overprint): require pairing for artwork file
  operations
 
 ---
@@ -311,7 +311,7 @@ index eaa1a7b..4e350d3 100644
 From f7ebf4d3441ccd6e0c6bd662eff860588a3c8232 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:18 +0100
-Subject: [PATCH 03/41] fix(overprint): move filesystem work off the hub thread
+Subject: [PATCH 03/42] fix(overprint): move filesystem work off the hub thread
 
 ---
  src/server/effects/overprint.js | 39 +++++++++++++++++++++++++++++++--
@@ -409,7 +409,7 @@ index cf7e582..61e4eaa 100644
 From e1fb5f3c06d819cd753be98d6299238bb8c07428 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 04/41] feat(overprint): embed the artwork editor in the
+Subject: [PATCH 04/42] feat(overprint): embed the artwork editor in the
  workspace
 
 ---
@@ -972,7 +972,7 @@ index 0000000..2e2202d
 From a6112fe81cd653df785ee8d94aa82c95fd26f72b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 16:08:38 +0100
-Subject: [PATCH 05/41] docs(overprint): explain local builds and integration
+Subject: [PATCH 05/42] docs(overprint): explain local builds and integration
  limits
 
 ---
@@ -1071,7 +1071,7 @@ index 0000000..38cb6cf
 From a90160ed4671e373f175a5827f9c910462c8f066 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:44 +0100
-Subject: [PATCH 06/41] feat(overprint): bridge MCP tools to live editor
+Subject: [PATCH 06/42] feat(overprint): bridge MCP tools to live editor
  sessions
 
 ---
@@ -1446,7 +1446,7 @@ index 0000000..f9e6732
 From c09605bb0f96ec35176472d43148c55544805b0e Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:36:56 +0100
-Subject: [PATCH 07/41] fix(overprint): accept partial artwork transforms
+Subject: [PATCH 07/42] fix(overprint): accept partial artwork transforms
 
 ---
  src/core/mcp.bend               |  4 ++--
@@ -1518,7 +1518,7 @@ index f9e6732..a9bf744 100644
 From bceb1140f910176a78b415a5bcdf47ea3adda2c3 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:38:50 +0100
-Subject: [PATCH 08/41] fix(overprint): renew editor ownership before command
+Subject: [PATCH 08/42] fix(overprint): renew editor ownership before command
  delivery
 
 ---
@@ -1600,7 +1600,7 @@ index a9bf744..fece098 100644
 From 6eb973c6b394c4a879db55dea0acf38d2785f83f Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:52:28 +0100
-Subject: [PATCH 09/41] fix(overprint): read large artwork HTTP bodies without
+Subject: [PATCH 09/42] fix(overprint): read large artwork HTTP bodies without
  recursion
 
 ---
@@ -1722,7 +1722,7 @@ index 0000000..09fd154
 From c74e30ec264e31d9e42c0d64aeda2f52411fb105 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:35 +0100
-Subject: [PATCH 10/41] feat(overprint): apply agent artwork tools in the live
+Subject: [PATCH 10/42] feat(overprint): apply agent artwork tools in the live
  editor
 
 ---
@@ -2101,7 +2101,7 @@ index 2909093..bf0222f 100644
 From d2c4d1beb5bf9be6038da1252b084daecfb26592 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 18:55:52 +0100
-Subject: [PATCH 11/41] docs(overprint): document live agent workflow and
+Subject: [PATCH 11/42] docs(overprint): document live agent workflow and
  verification
 
 ---
@@ -2151,7 +2151,7 @@ index 38cb6cf..ac4bc32 100644
 From e6c21a9686e9604a7e6c103e8f7fc26c41400b0b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:27 +0100
-Subject: [PATCH 12/41] feat(overprint): place live artwork by grid cells and
+Subject: [PATCH 12/42] feat(overprint): place live artwork by grid cells and
  named regions
 
 ---
@@ -2488,7 +2488,7 @@ index bf0222f..f7dffed 100644
 From f267591c5ab230223721e0a929bf005e0df9e470 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 20:08:30 +0100
-Subject: [PATCH 13/41] docs(overprint): explain grid references and region
+Subject: [PATCH 13/42] docs(overprint): explain grid references and region
  placement
 
 ---
@@ -2529,7 +2529,7 @@ index ac4bc32..f6fac34 100644
 From aa117931c43d158e169481c01c9778360b548712 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 21:16:22 +0100
-Subject: [PATCH 14/41] feat(overprint): match the embedded editor to Backplane
+Subject: [PATCH 14/42] feat(overprint): match the embedded editor to Backplane
  appearance
 
 ---
@@ -2612,7 +2612,7 @@ index 27764a7..8f01293 100644
 From 28d1ce7024b9100025f2eaafd7b7000f63cd30dd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 22:15:39 +0100
-Subject: [PATCH 15/41] feat(overprint): edit saved artwork without an open
+Subject: [PATCH 15/42] feat(overprint): edit saved artwork without an open
  viewer
 
 ---
@@ -3203,7 +3203,7 @@ index 0000000..6a60886
 From 8c5591cdb65f866d168b4cbebd0c704f5e04316b Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Sun, 25 Oct 2026 22:15:51 +0100
-Subject: [PATCH 16/41] docs(overprint): document background artwork editing
+Subject: [PATCH 16/42] docs(overprint): document background artwork editing
  and verification
 
 ---
@@ -3247,7 +3247,7 @@ index 9be0c11..9a51ddf 100644
 From 071777a1cdefabbc427a3253ebbb3281662d7c83 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Mon, 26 Oct 2026 02:54:00 +0100
-Subject: [PATCH 17/41] fix(overprint): reconcile live sessions before every
+Subject: [PATCH 17/42] fix(overprint): reconcile live sessions before every
  agent command
 
 Polling renewed ownership indefinitely without checking disk freshness. Inspect returned stale success and later saves hit CAS conflicts. Check source and artwork revisions before dispatch, reload only clean sessions, invalidate old command revisions, and preserve dirty or concurrent local edits. Verified all 13 browser workflows and 19 storage/broker tests. Full PROOF remains blocked by the unchanged late CONTENTEQ import parse failure.
@@ -3417,7 +3417,7 @@ index 290ec6a..3354b06 100644
 From dd53465d14a0d6133acb405b107b7649df5058af Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Mon, 26 Oct 2026 02:54:15 +0100
-Subject: [PATCH 18/41] docs(overprint): explain live session freshness and
+Subject: [PATCH 18/42] docs(overprint): explain live session freshness and
  recovery
 
 ---
@@ -3445,7 +3445,7 @@ index 9a51ddf..2a6fd0d 100644
 From 1340371aac7522d0fdeeeb2f5d62a7da330577d6 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:38:55 +0100
-Subject: [PATCH 19/41] feat(overprint): pin editor builds and bundle offline
+Subject: [PATCH 19/42] feat(overprint): pin editor builds and bundle offline
  font service
 
 ---
@@ -3687,7 +3687,7 @@ index 0000000..1d06f24
 From d33d235b3808702964d76a4e73de644806cc138d Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:39:42 +0100
-Subject: [PATCH 20/41] feat(overprint): export native fabrication and paired
+Subject: [PATCH 20/42] feat(overprint): export native fabrication and paired
  KiCad snapshots
 
 ---
@@ -3965,7 +3965,7 @@ index 0000000..6f93865
 From 1e863f3ae8aaa7f08225f1b59fd15334d8735751 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:39:52 +0100
-Subject: [PATCH 21/41] feat(overprint): validate rich artwork commands and
+Subject: [PATCH 21/42] feat(overprint): validate rich artwork commands and
  read-only previews
 
 ---
@@ -4071,7 +4071,7 @@ index 648f80b..2cf7006 100644
 From d96b29385e85622c5b74992293035a3e9e462ca1 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:41:36 +0100
-Subject: [PATCH 22/41] fix(store): clean checkpointed sidecars before
+Subject: [PATCH 22/42] fix(store): clean checkpointed sidecars before
  completing promotion
 
 ---
@@ -4127,7 +4127,7 @@ index 0000000..57d33b9
 From ebd181b0cb8fe8c4e10d5cf1fc346eb572ce87eb Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:42:37 +0100
-Subject: [PATCH 23/41] fix(proof): place module imports before law and proof
+Subject: [PATCH 23/42] fix(proof): place module imports before law and proof
  declarations
 
 Keep all law statements and proof terms unchanged. Bend now parses the complete proof root instead of failing at late CONTENTEQ imports. The full checker reaches a separate baseline mismatch in post_running_delivers: runtime Worktree.waits differs from the law's Worktree.pending premise. That semantic mismatch remains unmodified and is not claimed as passing.
@@ -4222,7 +4222,7 @@ index 52c9b16..46807cf 100644
 From 88aa5b25e895e1e78fcf5bdd3d28be20bd8c02a3 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:46:13 +0100
-Subject: [PATCH 24/41] test(overprint): requalify sidebar cache inputs for the
+Subject: [PATCH 24/42] test(overprint): requalify sidebar cache inputs for the
  viewer integration
 
 ---
@@ -4317,7 +4317,7 @@ index 0000000..90b8ebf
 From 9cd39e61fc94549b58bd1ec2d553775f492a3735 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:49:30 +0100
-Subject: [PATCH 25/41] fix(overprint): accept partial text edits and default
+Subject: [PATCH 25/42] fix(overprint): accept partial text edits and default
  layer kinds
 
 ---
@@ -4376,7 +4376,7 @@ index 2cf7006..9e50bfd 100644
 From 8207e283a85f07bc2d179b2b43184b60dca7bcda Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 13:49:56 +0100
-Subject: [PATCH 26/41] fix(overprint): allow moving artwork to the layer root
+Subject: [PATCH 26/42] fix(overprint): allow moving artwork to the layer root
 
 ---
  src/server/effects/overprint.js | 2 +-
@@ -4424,7 +4424,7 @@ index 9e50bfd..e536a79 100644
 From 9c5a86fc8ca1ba6ee98fccb0de201fb2dbdd2a60 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:00:45 +0100
-Subject: [PATCH 27/41] feat(overprint): prepare unpublished SDK from verified
+Subject: [PATCH 27/42] feat(overprint): prepare unpublished SDK from verified
  source archives
 
 ---
@@ -4600,7 +4600,7 @@ index 0000000..c2c8cba
 From cc4fcf596f17364aa040a9bcf4df84d287a2e19a Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:03:10 +0100
-Subject: [PATCH 28/41] feat(overprint): probe browser runtime and preserve
+Subject: [PATCH 28/42] feat(overprint): probe browser runtime and preserve
  rich command context
 
 ---
@@ -4717,7 +4717,7 @@ index 0000000..48fe830
 From 537eac1da5dd82beccc34f78a01cf2d71b57d62c Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:04:38 +0100
-Subject: [PATCH 29/41] fix(overprint): preserve font bytes and isolate
+Subject: [PATCH 29/42] fix(overprint): preserve font bytes and isolate
  dependency install hooks
 
 ---
@@ -4774,7 +4774,7 @@ index 5df0d8f..1f2e08d 100644
 From 6460a97b8fcc2f26cce6d0e4f64206425972c260 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:06:55 +0100
-Subject: [PATCH 30/41] test(overprint): run isolated fixtures and platform
+Subject: [PATCH 30/42] test(overprint): run isolated fixtures and platform
  browser checks
 
 ---
@@ -5188,7 +5188,7 @@ index 1d06f24..a1dc18f 100644
 From 860b54ab4e02d1aade5f6128880e79f9635730dd Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:10:47 +0100
-Subject: [PATCH 31/41] fix(overprint): bound browser preflight shutdown time
+Subject: [PATCH 31/42] fix(overprint): bound browser preflight shutdown time
 
 ---
  tools/browser/src/overprint-check.ts | 3 ++-
@@ -5220,7 +5220,7 @@ index c30beae..feb21c5 100644
 From 364acc489639c62a6a389e328ff96ce61a31cd90 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:12:05 +0100
-Subject: [PATCH 32/41] feat(overprint): expose rich agent edits and board
+Subject: [PATCH 32/42] feat(overprint): expose rich agent edits and board
  image previews
 
 Add atomic SVG replacement, recolouring, layer/background/text operations and read-only native MCP PNG images. Background commands share the SDK and offline font bridge; expected revisions, locks, deadlines and preview encoding freshness remain guarded. Both live and closed-view rich workflows passed in an isolated profile. Full PROOF remains blocked by the pre-existing post_running_delivers law mismatch.
@@ -5430,7 +5430,7 @@ index 0000000..8915208
 From e98a697fd8d357e92da3004a89bc1fbe2605dbeb Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:14:03 +0100
-Subject: [PATCH 33/41] feat(overprint): export native manufacturing and sync
+Subject: [PATCH 33/42] feat(overprint): export native manufacturing and sync
  KiCad snapshots
 
 Generate ZIPs from isolated native fabrication exports, pair unsaved KiCad snapshots through the hub, preserve snapshot provenance across reopening and allow explicit bounds changes without moving artwork. Freshness checks reject changed source/artwork during export. Three actual native ZIP/snapshot/refresh workflows passed with source bytes preserved.
@@ -5656,7 +5656,7 @@ index bd2270d..3c0853e 100644
 From fe43ed4b867c465e4376f23462ab5f03766aaa39 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:15:20 +0100
-Subject: [PATCH 34/41] fix(overprint): back up conflicted artwork before
+Subject: [PATCH 34/42] fix(overprint): back up conflicted artwork before
  reopening
 
 Provide explicit backup-and-reopen recovery, invalidate abandoned session loads and retain edits made during asynchronous recovery. Report local conflicts separately from transport connection status. The isolated conflict/save/reopen workflow passed.
@@ -5769,7 +5769,7 @@ index 88aec2a..2357ebb 100644
 From 26dab20deb14a15e3f830a7fbde5eb281db7659d Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:15:57 +0100
-Subject: [PATCH 35/41] fix(proof): align approved running-post premise with
+Subject: [PATCH 35/42] fix(proof): align approved running-post premise with
  worktree waits
 
 User explicitly approved the exact local proof-law-proposal.patch before this change. Update only post_running_delivers and its proof from Worktree.pending to Worktree.waits, matching Hub.post. Runtime behavior and all other law statements are unchanged. Full PROOF now passes this slice and stops at the analogous pre-existing inbox_running_delivers premise mismatch; that follow-up law is left untouched pending separate approval.
@@ -5813,7 +5813,7 @@ index 46807cf..d89c8be 100644
 From 67537fd2bb7fe169116f4aa476432af0879e91e0 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:17:18 +0100
-Subject: [PATCH 36/41] fix(overprint): keep mobile inspector controls
+Subject: [PATCH 36/42] fix(overprint): keep mobile inspector controls
  reachable
 
 Give the mobile inspector a bounded flex height so its header/footer cannot cover layer controls. Touch workflows at 390 and 768 pixels pass save/reload/reconnect and header-overflow checks.
@@ -5867,7 +5867,7 @@ index 0000000..0a6b6fb
 From 6a5458bd2fe5c7c1c626dfd22f904c72f0b5e2b0 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:20:37 +0100
-Subject: [PATCH 37/41] docs(overprint): guide rich edits previews and native
+Subject: [PATCH 37/42] docs(overprint): guide rich edits previews and native
  export
 
 ---
@@ -5909,7 +5909,7 @@ index b1a7737..cf1f84a 100644
 From 1935ccf7ba6569c2b43dbbbd74b67086443ccaa5 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:24:23 +0100
-Subject: [PATCH 38/41] chore(overprint): pin final verified editor source
+Subject: [PATCH 38/42] chore(overprint): pin final verified editor source
  archive
 
 ---
@@ -5937,7 +5937,7 @@ index 06a6fd8..0b3198d 100644
 From 010036ba12b613002539a39573c5a5de8953a4c9 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:37:00 +0100
-Subject: [PATCH 39/41] docs(overprint): record completed integration workflows
+Subject: [PATCH 39/42] docs(overprint): record completed integration workflows
  and qualification
 
 ---
@@ -6106,7 +6106,7 @@ index 2a6fd0d..5119c42 100644
 From 728dc7f1f444fd3a23a1497d4942fb0280ab4b0c Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:38:21 +0100
-Subject: [PATCH 40/41] fix(checks): reject Bend report filter errors on BSD
+Subject: [PATCH 40/42] fix(checks): reject Bend report filter errors on BSD
  grep
 
 The empty regex alternative failed on macOS grep, and the ignored failure made reports with real errors pass beside a foreign-effect notice. Preserve the existing accepted-output policy with a portable blank-line alternative and explicit filter status handling. Five regression tests pass, including the genuine captured full proof report, injected proof failures, wrong exit codes and grep execution errors.
@@ -6201,7 +6201,7 @@ index 0000000..017bfae
 From cbae83d051f365de5f7c2ec3869393145ea63a34 Mon Sep 17 00:00:00 2001
 From: Kevin Aguilar <kevin.aguilar@me.com>
 Date: Wed, 28 Oct 2026 14:40:14 +0100
-Subject: [PATCH 41/41] docs(overprint): distinguish qualified code from
+Subject: [PATCH 41/42] docs(overprint): distinguish qualified code from
  pending proof-law approval
 
 ---
@@ -6223,6 +6223,77 @@ index 5119c42..b99e669 100644
  
 -Hosted Ubuntu/macOS/Windows jobs are defined, not claimed as executed. Physical phone/native mobile parity and printer output remain separate qualification. The full upstream proof parser was repaired, and the specifically approved running-post premise was aligned with runtime. Further pre-existing worktree/plane law mismatches have separate review drafts; full proof success is not claimed until those terms and toolchain execution are qualified.
 +Hosted Ubuntu/macOS/Windows jobs are defined, not claimed as executed. Physical phone/native mobile parity and printer output remain separate qualification. The full upstream proof parser was repaired, and the specifically approved running-post premise was aligned with runtime. A separately reviewed batch for four remaining worktree/plane statements and one missing proof case is still awaiting explicit approval. In a disposable copy that exact batch passed the repository’s established foreign-effect verdict; the raw compiler report contains only the accepted foreign-code notice. The actual branch retains its unapproved-law failure until consent. The verdict filter itself was repaired to fail closed on BSD grep and passed five positive/negative regressions.
+-- 
+2.50.1 (Apple Git-155)
+
+
+From de5401bbe1608a2bb8ab56e48eb8f0ba40c54a22 Mon Sep 17 00:00:00 2001
+From: Kevin Aguilar <kevin.aguilar@me.com>
+Date: Wed, 28 Oct 2026 15:14:08 +0100
+Subject: [PATCH 42/42] fix(overprint): pin editor keyboard boundary fix and
+ verify host shortcuts
+
+---
+ deploy/overprint.lock.json     |  4 ++--
+ docs/overprint.md              |  2 ++
+ test/overprint/editor.spec.mjs | 23 +++++++++++++++++++++++
+ 3 files changed, 27 insertions(+), 2 deletions(-)
+
+diff --git a/deploy/overprint.lock.json b/deploy/overprint.lock.json
+index 0b3198d..7159ea8 100644
+--- a/deploy/overprint.lock.json
++++ b/deploy/overprint.lock.json
+@@ -1,7 +1,7 @@
+ {
+   "repository": "https://github.com/Dirdmaster/overprint.git",
+-  "revision": "338b5c7d2d8112a8c45d9c36cf675a5d0dabcc04",
++  "revision": "f50d267f77b1da629f748ceba8a61bbaa8c7a7d8",
+   "bun": "1.3.14",
+   "package": "@overprint/editor",
+-  "sourceArchiveSha256": "85b386ffafbcbae5058627e120e5b3a9dbfae833e405a738bdeecd041c736523"
++  "sourceArchiveSha256": "1ab5f75806f6d9bbb2dd693e7d2741d02633a97adb8de5d67eda7af25b1e88ef"
+ }
+diff --git a/docs/overprint.md b/docs/overprint.md
+index b99e669..d5f5fe5 100644
+--- a/docs/overprint.md
++++ b/docs/overprint.md
+@@ -63,3 +63,5 @@ The completed local run passed 19 actual Backplane workflows, including rich too
+ A clean build from the locked source archive passed, and the actual orange coupon exported seven Gerbers, two drills and colour/registration files without changing native PCB or saved artwork bytes. Private boards and artifacts remain outside tracked source.
+ 
+ Hosted Ubuntu/macOS/Windows jobs are defined, not claimed as executed. Physical phone/native mobile parity and printer output remain separate qualification. The full upstream proof parser was repaired, and the specifically approved running-post premise was aligned with runtime. A separately reviewed batch for four remaining worktree/plane statements and one missing proof case is still awaiting explicit approval. In a disposable copy that exact batch passed the repository’s established foreign-effect verdict; the raw compiler report contains only the accepted foreign-code notice. The actual branch retains its unapproved-law failure until consent. The verdict filter itself was repaired to fail closed on BSD grep and passed five positive/negative regressions.
++
++Keyboard follow-up: embedded shortcuts now bind within each editor root before the Backplane event boundary. Delete/Backspace, Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z, tools, Hand and Escape retain editor scope; host inputs and other editors remain isolated. The SDK passed 57 browser tests and eight unit tests. Four actual Backplane editor workflows passed against the updated bundle, including the keyboard regression; the prior 19-workflow result predates this follow-up. No Bend runtime or law changes were required.
+diff --git a/test/overprint/editor.spec.mjs b/test/overprint/editor.spec.mjs
+index 2357ebb..8e5c14c 100644
+--- a/test/overprint/editor.spec.mjs
++++ b/test/overprint/editor.spec.mjs
+@@ -93,3 +93,26 @@ test('multiple PCBs retain independent artwork and changed bounds preserve the a
+  await editor(page).getByRole('button',{name:'Refresh PCB',exact:true}).click();
+  await expect(editor(page).getByText('Saved',{exact:true})).toBeVisible();
+ });
++
++test('embedded keyboard shortcuts delete, undo, redo and switch tools without escaping to chat',async({page})=>{
++ await enter(page);
++ const host=editor(page),surface=host.locator('overprint-editor .embedded-editor');
++ const count=()=>page.evaluate(()=>document.querySelector('bp-overprint').session.editor.getDocument().artwork.length);
++ const before=await count();
++ await host.getByRole('button',{name:'Add layer',exact:true}).click();
++ await expect.poll(count).toBe(before+1);
++ await surface.focus();await page.keyboard.press('Delete');
++ await expect.poll(count).toBe(before);
++ await page.keyboard.press('Control+z');await expect.poll(count).toBe(before+1);
++ await page.keyboard.press('Control+Shift+z');await expect.poll(count).toBe(before);
++ await page.keyboard.press('Meta+z');await expect.poll(count).toBe(before+1);
++ await host.locator('[data-layer-row]').last().click();
++ await surface.focus();await page.keyboard.press('Backspace');await expect.poll(count).toBe(before);
++ await page.keyboard.press('k');
++ await expect(host.getByRole('button',{name:'Live paint (K)',exact:true})).toHaveAttribute('aria-pressed','true');
++ await page.keyboard.press('v');
++ await expect(host.getByRole('button',{name:'Select (V / M)',exact:true})).toHaveAttribute('aria-pressed','true');
++ await host.getByRole('button',{name:'Save artwork',exact:true}).click();
++ await expect(host.getByText('Saved',{exact:true})).toBeVisible();
++ expect(JSON.parse(readFileSync(sidecar,'utf8')).artwork.length).toBe(before);
++});
 -- 
 2.50.1 (Apple Git-155)
 

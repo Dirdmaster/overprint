@@ -39,3 +39,5 @@ These counts describe the completed local runs. CI definitions cover hosted plat
 The upstream proof parser was repaired. One specifically approved running-post law correction was committed; further existing worktree/plane law mismatches have separate review drafts. Full proof success is not claimed. See the patch's `docs/overprint.md` for boundaries and the isolated test runner.
 
 All commits and handoff artifacts are local. The provisional branch has no public issue/PR/release, and this handoff publishes nothing.
+
+Keyboard follow-up: the pinned SDK now handles shortcuts within embedded roots so Backplane can contain events without blocking Delete/Backspace, undo/redo, tool switching, Hand or Escape. The new SDK passed 57 browser tests and eight unit tests. Six Backplane workflows passed with this bundle (keyboard, save/reopen, conflict recovery, board switching and two mobile layouts); the full 19-workflow qualification above predates this fix. The running local app uses this bundle.
