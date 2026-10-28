@@ -164,3 +164,29 @@ test('native snapshot provenance round-trips only with bounded, credential-free 
   expect(result.rejected).toEqual([true, true, true, true])
   expect(result.unchanged).toBe(true)
 })
+
+test('removing a linked layer reports a locked counterpart instead of silent success', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0], document = editor.getDocument()
+    const base = { name: 'Linked', source: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="red"/></svg>', x: 0, y: 0, width: 2, height: 2, rotation: 0, visible: true }
+    const library = { instanceId: 'instance', assetId: 'asset', revisionId: 'revision', snapshot: { bounds: { x: 0, y: 0, width: 2, height: 2 }, artwork: [{ ...base, id: 'source-front', side: 'front' }, { ...base, id: 'source-back', side: 'back' }] } }
+    document.artwork = [{ ...base, id: 'front', side: 'front', library }, { ...base, id: 'back', side: 'back', library, locked: true }]
+    await editor.restore(document)
+    const before = editor.getDocument()
+    let rejected = false
+    try { editor.removeLayer('front') } catch { rejected = true }
+    const preserved = editor.getDocument(), unchangedHistory = !editor.getState().canUndo
+    editor.setLayerLocked('back', false)
+    const unlocked = editor.getDocument()
+    editor.removeLayer('front')
+    const removed = editor.getDocument().artwork
+    editor.undo()
+    return { rejected, before, preserved, unchangedHistory, removed, undone: editor.getDocument(), unlocked }
+  })
+  expect(result.rejected).toBe(true)
+  expect(result.preserved).toEqual(result.before)
+  expect(result.unchangedHistory).toBe(true)
+  expect(result.removed).toEqual([])
+  expect(result.undone).toEqual(result.unlocked)
+})

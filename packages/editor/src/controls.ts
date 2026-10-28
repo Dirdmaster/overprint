@@ -186,8 +186,9 @@ export const createControls = (
       artwork.moveLayer(id, targetId, position)
     },
     removeLayer(id) {
-      layer(id)
+      const item = layer(id)
       if (artwork.protectedSubtree(id)) throw new Error('This layer contains locked artwork.')
+      if (item.library && artwork.items.value.some(member => member.library?.instanceId === item.library!.instanceId && artwork.protectedSubtree(member.id))) throw new Error('A linked graphic is locked.')
       artwork.remove(id)
     },
   }
