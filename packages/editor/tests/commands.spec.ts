@@ -90,3 +90,35 @@ test('recoloured editable shapes survive restore without flattening their geomet
   expect(result.drawing).toMatchObject({ type: 'shape', fill: '#f97316', stroke: '#202020' })
   expect(result.source).toContain('fill="#f97316"')
 })
+
+for (const side of ['front', 'back']) test(`PNG preview uses actual board artwork and ${side} viewing orientation without editing`, async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async side => {
+    const editor = (window as any).controllers[0]
+    await editor.addGraphicAt(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000"/></svg>'], 'red.svg'), { name: 'Red', side, x: 1, y: 2, width: 3, height: 4 })
+    const before = editor.getDocument()
+    const blob = await editor.renderPreview({ side, width: 400 })
+    const image = new Image(), url = URL.createObjectURL(blob)
+    try {
+      image.src = url; await image.decode()
+      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height
+      const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0)
+      return { type: blob.type, width: image.width, height: image.height, pixel: [...ctx.getImageData(side === 'front' ? 20 : 380, 30, 1, 1).data], unchanged: JSON.stringify(before) === JSON.stringify(editor.getDocument()) }
+    } finally { URL.revokeObjectURL(url) }
+  }, side)
+  expect(result).toEqual({ type: 'image/png', width: 400, height: 300, pixel: [255, 0, 0, 255], unchanged: true })
+})
+
+test('preview rejects unbounded sizes and cancelled requests without editing', async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async () => {
+    const editor = (window as any).controllers[0], before = editor.getDocument(), cancelled = new AbortController()
+    cancelled.abort()
+    const rejected = []
+    for (const options of [{ width: 4096 }, { side: 'top' }, { signal: cancelled.signal }]) {
+      try { await editor.renderPreview(options); rejected.push(false) } catch { rejected.push(true) }
+    }
+    return { rejected, unchanged: JSON.stringify(before) === JSON.stringify(editor.getDocument()) }
+  })
+  expect(result).toEqual({ rejected: [true, true, true], unchanged: true })
+})

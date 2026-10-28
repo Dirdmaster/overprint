@@ -18,6 +18,7 @@ import { importBoardFile } from '../../../apps/web/app/utils/importBoardFile'
 import ImportWorker from '../../../apps/web/app/workers/kicadImport?worker&inline'
 import type { BoardPackage } from '../../../apps/web/app/utils/boardPackage'
 import { normalizeHex } from '../../../apps/web/app/utils/paintColor'
+import { boardSurface } from '../../../apps/web/app/utils/boardSurface'
 
 /** Import board geometry without resetting a host's current editing session. */
 export const readBoard = (file: File, signal?: AbortSignal): Promise<BoardPackage> =>
@@ -34,6 +35,7 @@ export type EditorDocument = Composition
 export type EditorOptions = { side?: 'front' | 'back'; mask?: string }
 export type GraphicTransform = { x?: number; y?: number; width?: number; height?: number; rotation?: number }
 export type GraphicPlacement = { name: string; side: 'front' | 'back'; x: number; y: number; width: number; height: number }
+export type PreviewOptions = { side?: 'front' | 'back'; width?: number; signal?: AbortSignal }
 export type GraphicImportOptions = { signal?: AbortSignal; deadline?: number }
 export interface EditorController extends EditorControls {
   getPlacementGrid(side?: PlacementSide): ReturnType<typeof placementGrid>
@@ -42,6 +44,7 @@ export interface EditorController extends EditorControls {
   setPlacementCellSize(size: number): void
   addPlacementRegion(region: Omit<PlacementRegion, 'id'>): string
   removePlacementRegion(id: string): void
+  renderPreview(options?: PreviewOptions): Promise<Blob>
   getDocument(): EditorDocument
   subscribe(listener: () => void): () => void
   loadBoard(file: File): Promise<void>
@@ -117,6 +120,25 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
     setPlacementCellSize(size) { live(); c.placement.value = copy(validatePlacement({ ...c.placement.value, cellSize: size }, c.board.value!.bounds)) },
     addPlacementRegion(region) { live(); const id = crypto.randomUUID(); c.placement.value = copy(validatePlacement({ ...c.placement.value, regions: [...c.placement.value.regions, { ...region, name: region.name.trim(), id }] }, c.board.value!.bounds)); return id },
     removePlacementRegion(id) { live(); c.placement.value = { ...c.placement.value, regions: c.placement.value.regions.filter(region => region.id !== id) } },
+    async renderPreview({ side = c.side.value as PlacementSide, width = 1024, signal } = {}) {
+      live(); signal?.throwIfAborted()
+      if (!['front', 'back'].includes(side) || !Number.isInteger(width) || width < 64 || width > 2048) throw new Error('Choose a front/back preview and an integer width from 64 to 2048 pixels.')
+      const current = revision
+      const project = controller.getDocument()
+      const rendered = await boardSurface(project.board, project.artwork, side, project.silk, project.mask, project.fabrication)
+      live(); signal?.throwIfAborted()
+      if (revision !== current) throw new Error('The document changed while rendering. Inspect it again before previewing.')
+      const scale = Math.min(width / rendered.width, 2048 / rendered.height)
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(rendered.width * scale)); canvas.height = Math.max(1, Math.round(rendered.height * scale))
+      const context = canvas.getContext('2d')!
+      if (side === 'back') { context.translate(canvas.width, 0); context.scale(-1, 1) }
+      context.drawImage(rendered, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('The preview could not be encoded.')), 'image/png'))
+      live(); signal?.throwIfAborted()
+      if (revision !== current) throw new Error('The document changed while rendering. Inspect it again before previewing.')
+      return blob
+    },
     getDocument() {
       live()
       return copy({ version: 1, board: c.board.value!, artwork: a.items.value, side: c.side.value,
