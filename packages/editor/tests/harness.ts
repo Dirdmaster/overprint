@@ -1,4 +1,5 @@
-import { renderInk } from '../../../apps/web/app/utils/manufacturingZip'
+import { panelInkPreview } from '../../../apps/web/app/utils/manufacturingZip'
+import type { Composition } from '../../../apps/web/app/utils/project'
 import { createEditor, registerEditor, createEditorHistory, readBoard, exportManufacturingZip } from '../dist/editor.js'
 registerEditor()
 const board = { name: 'Interaction test', bounds: { x: 0, y: 0, width: 40, height: 30 },
@@ -31,4 +32,6 @@ if (parts) {
   document.body.append(output)
   controllers[0].subscribeState(state => { output.textContent = state.activeTool })
 }
+const renderInk = (project: Composition, side: string) =>
+  panelInkPreview(project.board, { placements: [{ project, x: 0, y: 0, rotation: 0 }], biteHoles: '' }, side)
 Object.assign(window, { controllers, renderInk, createEditorHistory, readBoard, exportManufacturingZip })
