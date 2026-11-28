@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { unzipSync, strFromU8 } from 'fflate'
+import { straightCoupon } from '../fixtures/panels/straight-coupon'
 
 // These checks intentionally exercise saved browser-generator panels.
 test.beforeEach(async ({ page }) => {
@@ -11,12 +12,12 @@ test.beforeEach(async ({ page }) => {
 // Each build starts a fresh CAM worker and loads the local Python runtime.
 const camResultTimeout = 40_000
 
-const importCoupon = async (page: Page, name: string) => {
+const importCoupon = async (page: Page, name: string, straight = false) => {
   const [picker] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Open project', exact: true }).click(),
   ])
-  await picker.setFiles(`tests/fixtures/panels/${name}.overprint`)
+  await picker.setFiles(straight ? straightCoupon() : `tests/fixtures/panels/${name}.overprint`)
   const board = name.replace('coupon-', '')
   await expect(page.getByRole('img', { name: `${board} front board preview`, exact: true })).toBeVisible()
 }
@@ -382,9 +383,9 @@ test('reopens rounded routing and exports one shared side bridge', async ({ page
   }
 })
 
-test('exports V-cuts with routed corners and centered rail fiducials', async ({ page }, testInfo) => {
+test('exports straight-edge V-cuts with centered rail fiducials', async ({ page }, testInfo) => {
   await page.goto('/')
-  await importCoupon(page, 'coupon-a')
+  await importCoupon(page, 'coupon-a', true)
   await page.getByRole('button', { name: 'Create panel', exact: true }).click()
   await page.getByLabel('Rail width (mm)').fill('8')
   await page.getByLabel('Routing radius (mm)').fill('2')
@@ -426,4 +427,19 @@ test('exports V-cuts with routed corners and centered rail fiducials', async ({ 
   expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).not.toContain('C0000.600000')
   expect(strFromU8(files['Gerber_BoardOutlineLayer.GKO']!).match(/D01/g)!.length).toBeGreaterThan(10)
   await page.screenshot({ path: testInfo.outputPath('vcuts-front.png'), fullPage: true })
+})
+
+
+test('blocks unmachinable zero-gap corner reliefs and recovers with routed gaps', async ({ page }) => {
+  await page.goto('/')
+  await importCoupon(page, 'coupon-a')
+  await page.getByRole('button', { name: 'Create panel', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: camResultTimeout })
+  await page.getByLabel('Separation method').selectOption('vcuts')
+  await expect(page.getByRole('alert')).toContainText('1 mm cutter', { timeout: camResultTimeout })
+  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Send to JLCPCB', exact: true })).toBeDisabled()
+  await page.getByLabel('Separation method').selectOption('mousebites')
+  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: camResultTimeout })
+  await expect(page.getByRole('img', { name: 'Panel front preview' })).toBeVisible()
 })

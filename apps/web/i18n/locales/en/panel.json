@@ -34,7 +34,7 @@
     "railWidth": "Rail width (mm)",
     "gap": "Routing gap (mm)",
     "routingRadius": "Routing radius (mm)",
-    "routingRadiusHint": "Rounds inside corners at the tabs and rails. Use 0 for square corners.",
+    "routingRadiusHint": "Rounds tab and rail corners. Panel routes use at least 0.5 mm radius for a 1 mm cutter, including saved values below 0.5.",
     "invalidRoutingRadius": "Choose a routing radius between 0 and 1 mm.",
     "fiducials": "Rail fiducials",
     "fiducialSide": { "none": "None", "front": "Front", "back": "Back", "both": "Both sides" },

@@ -168,15 +168,20 @@ class PanelCamChecks(unittest.TestCase):
             (left + 4, top + 4), (right - 4, top + 9), (left + 4, bottom - 4),
         ])
 
-    def test_vcuts_keep_rounded_boards_and_export_full_panel_scores(self):
+    def test_vcuts_export_full_panel_scores_for_straight_profiles(self):
         board = json.loads(fixture_data)["board"]
-        result = build_panel({
-            "sources": [{"name": "Board", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
-            "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
-            "gap": 2.5, "rail": 8, "copperLayers": 2, "routingRadius": 1,
-            "tabs": {"mode": "optimized", "edges": ["left", "right"]}, "separation": "vcuts",
-            "fiducialSide": "both",
-        })
+        # The coupon has an acute native edge relief, unsuitable for zero-gap scoring.
+        # Use its rectangular envelope here to exercise the valid score/export path.
+        source = load_source({"files": board["fabrication"]["files"], "bounds": board["bounds"]})
+        straight_source = (source[0], source[1], box(*source[2].bounds), source[3])
+        with patch.dict(globals(), {"load_source": lambda _: straight_source}):
+            result = build_panel({
+                "sources": [{"name": "Board", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+                "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                "gap": 2.5, "rail": 8, "copperLayers": 2, "routingRadius": 1,
+                "tabs": {"mode": "optimized", "edges": ["left", "right"]}, "separation": "vcuts",
+                "fiducialSide": "both",
+            })
         self.assertEqual(result["bites"], [])
         left, top, right, bottom = result["bounds"]
         self.assertGreaterEqual(right - left, 70)
@@ -192,9 +197,57 @@ class PanelCamChecks(unittest.TestCase):
         self.assertIn("fabrication/V_Cuts.gbr", result["files"])
         scores = read_gerber("scores.gbr", result["files"]["fabrication/V_Cuts.gbr"])
         self.assertEqual(len(scores.objects), 4)
-        self.assertEqual(result["localOutlines"][0], rings(load_source({
-            "files": board["fabrication"]["files"], "bounds": board["bounds"],
-        })[2]))
+        self.assertEqual(result["localOutlines"][0], rings(straight_source[2]))
+
+    def test_export_rejects_unreachable_rounded_vcut_pockets_for_both_engines(self):
+        native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
+        source = ({}, {}, native, [])
+        job = {"sources": [{"name": "Rounded board"}],
+               "placements": [{"source": 0, "x": x, "y": 0, "rotation": 0} for x in (0, 25)],
+               "gap": 2.5, "rail": 5, "copperLayers": 2, "separation": "vcuts"}
+        with patch.dict(globals(), {"load_source": lambda _: source}):
+            for engine in ("browser", "kikit"):
+                with self.subTest(engine=engine):
+                    job["engine"] = engine
+                    boards = [Placement(source, {**p, "name": "Rounded"}) for p in job["placements"]]
+                    profile, _ = make_profile(boards, 2.5, 5, None, "vcuts")
+                    job["geometry"] = {"engine": "kikit", "version": "test", "outline": rings(profile),
+                                       "bites": [], "scores": [list(line.coords) for line in score_lines(boards, profile.bounds)]}
+                    with self.assertRaisesRegex(ValueError, "1 mm cutter.*routed gaps"):
+                        build_panel(job)
+
+    def test_export_rounds_default_routes_and_preserves_separately_tooled_source_slots(self):
+        native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
+        job = {"sources": [{"name": "Rounded board"}],
+               "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+               "gap": 2.5, "rail": 5, "copperLayers": 2, "routingRadius": 0,
+               "tabs": {"mode": "optimized", "edges": ["left", "right"]}}
+        with patch.dict(globals(), {"load_source": lambda _: ({}, {}, native, [])}):
+            result = build_panel(job)
+        profile = Polygon(result["outline"][0], result["outline"][1:])
+        inaccessible = set_precision(profile.buffer(.499, quad_segs=32).buffer(-.499, quad_segs=32), RESOLUTION).difference(set_precision(profile, RESOLUTION))
+        self.assertTrue(inaccessible.buffer(-.02).is_empty)
+        self.assertTrue(profile.buffer(ARC_ERROR).covers(native))
+        exported = profile_shape(read_gerber(PROFILE, result["files"][PROFILE]))
+        self.assertLess(exported.symmetric_difference(profile).area, ARC_ERROR)
+        check_routing_access(exported, [], "mousebites")
+        # A tab near a convex native corner must not restore an unreachable notch.
+        with patch.dict(globals(), {"load_source": lambda _: ({}, {}, native, [])}):
+            with self.assertRaisesRegex(ValueError, "1 mm cutter"):
+                build_panel({**job, "tabs": None})
+        slotted = native.difference(box(10, 3, 14, 3.8))
+        with patch.dict(globals(), {"load_source": lambda _: ({}, {}, slotted, [])}):
+            slotted_result = build_panel(job)
+            self.assertTrue(any(Polygon(ring).equals(box(10, 3, 14, 3.8)) for ring in slotted_result["outline"][1:]))
+        with self.assertRaisesRegex(ValueError, "1 mm cutter"):
+            check_routing_access(box(0, 0, 10, 10).difference(box(3, 3, 7, 3.8)), [], "mousebites")
+
+    def test_routing_check_uses_the_selected_larger_cutter(self):
+        channel = LineString([(3, 3), (7, 3)]).buffer(.75, quad_segs=32)
+        profile = box(0, 0, 10, 10).difference(channel)
+        check_routing_access(profile, [], "mousebites", .5)
+        with self.assertRaisesRegex(ValueError, "2 mm cutter"):
+            check_routing_access(profile, [], "mousebites", 1)
 
     def test_zero_gap_scores_fill_sheet_without_bridges(self):
         native = box(1, 1, 24, 43).buffer(1, quad_segs=16).difference(box(10, 3, 15, 4))

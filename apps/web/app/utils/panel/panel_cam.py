@@ -647,7 +647,27 @@ def round_routing_corners(outline, placements, radius):
         if swept.geom_type != "Polygon" or swept.is_empty or swept.interiors:
             raise ValueError("The routing radius is too large for a panel channel. Reduce the radius or increase spacing.")
         openings.append(swept.exterior)
-    return Polygon(outline.exterior, openings)
+    # Exterior tab roots need the same tool clearance as enclosed channels.
+    exterior = Polygon(outline.exterior)
+    rounded = set_precision(exterior.buffer(radius, quad_segs=32).buffer(-radius, quad_segs=32), RESOLUTION)
+    result = Polygon(rounded.exterior, openings)
+    native_voids = unary_union([box(*p.shape.bounds).difference(p.shape) for p in placements])
+    return set_precision(result.difference(native_voids), RESOLUTION)
+
+
+def check_routing_access(outline, placements, separation, tool_radius=.5):
+    # Model the selected tool (at least 1 mm diameter), with 0.02 mm tolerance.
+    # Closing the material finds voids a round cutter cannot sweep. This checks
+    # both open notches and panel channels. Native enclosed cutouts already
+    # exist in the source fabrication and may use separate, smaller tooling.
+    radius = tool_radius - RESOLUTION
+    material = set_precision(outline, RESOLUTION)
+    reachable = set_precision(set_precision(material, 0).buffer(radius, quad_segs=32).buffer(-radius, quad_segs=32), RESOLUTION)
+    native_cutouts = unary_union([Polygon(ring) for p in placements for ring in p.shape.interiors])
+    inaccessible = reachable.difference(material).difference(native_cutouts)
+    if not set_precision(inaccessible, 0).buffer(-.02).is_empty:
+        advice = "Use routed gaps and mouse-bite tabs instead of zero-gap V-cuts." if separation == "vcuts" else "Increase route spacing or revise the source cutout; its outline has been preserved."
+        raise ValueError(f"A {tool_radius * 2:g} mm cutter cannot reach a panel pocket or inside corner. " + advice)
 
 
 def rings(polygon):
@@ -816,9 +836,10 @@ def build_panel(job):
         scores = score_lines(placements, outline.bounds, bites) if separation == "vcuts" else []
     if scores:
         bites = []
-    routing_radius = job.get("routingRadius", 0)
-    if routing_radius and separation != "vcuts" and job.get("engine") != "kikit":
+    routing_radius = max(.5, job.get("routingRadius", 0))
+    if separation != "vcuts" and job.get("engine") != "kikit":
         outline = round_routing_corners(outline, placements, routing_radius)
+    check_routing_access(outline, placements, separation, .5 if separation == "vcuts" else routing_radius)
     layers, drills = {}, {}
     for index, placement in enumerate(placements):
         for name, data in placement.source[0].items():

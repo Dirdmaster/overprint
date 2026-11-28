@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { unzipSync, strFromU8 } from 'fflate'
+import { straightCoupon } from '../fixtures/panels/straight-coupon'
 
 test('real KiKit preview survives save and exports its generated mouse-bite drills', async ({ page }) => {
   test.setTimeout(90000)
@@ -35,7 +36,7 @@ test('KiKit frame choices update a live preview and separate V-cut minimum paddi
   test.skip(!process.env.OVERPRINT_KIKIT_TEST_PYTHON, 'Requires a local KiCad/KiKit installation.')
   await page.goto('/')
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Open project', exact: true }).click()])
-  await picker.setFiles('tests/fixtures/panels/coupon-a.overprint')
+  await picker.setFiles(straightCoupon())
   await page.getByRole('button', { name: 'Create panel', exact: true }).click()
   await page.getByRole('combobox', { name: /^Panel generator/ }).selectOption('kikit')
   const preview = page.getByRole('img', { name: 'Panel front preview' })

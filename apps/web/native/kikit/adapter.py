@@ -34,7 +34,7 @@ def build(job):
         raise ValueError("Unknown KiKit separation.")
     gap = 0 if separation == "vcuts" else number(job.get("gap"), 2, 5)
     rail = number(job.get("rail", 5), 5, 20)
-    radius = 0 if separation == "vcuts" else number(job.get("routingRadius", 0), 0, 1)
+    radius = 0 if separation == "vcuts" else max(.5, number(job.get("routingRadius", 0), 0, 1))
     count = number(job.get("tabCount", 2), 1, 4)
     if int(count) != count:
         raise ValueError("Tab count must be an integer.")

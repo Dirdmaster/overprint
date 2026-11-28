@@ -71,7 +71,7 @@ export const usePanelBuilder = () => {
   const gap = ref(2.5)
   const railWidth = ref(5)
   const separation = ref<SeparationMode>('mousebites')
-  const routingRadius = ref(0)
+  const routingRadius = ref(0.5)
   const fiducialSide = ref<FiducialSide>('none')
   const controlledTabs = ref(false)
   const optimizeTabs = ref(false)
@@ -353,7 +353,7 @@ export const usePanelBuilder = () => {
       gap.value = record.gap
       railWidth.value = record.railWidth ?? 5
       separation.value = record.separation ?? 'mousebites'
-      routingRadius.value = record.routingRadius ?? 0
+      routingRadius.value = Math.max(0.5, record.routingRadius ?? 0)
       fiducialSide.value = record.fiducialSide ?? 'none'
       controlledTabs.value = !!record.tabs
       tabEdges.value = record.tabs?.edges ?? ['left', 'right']
@@ -385,7 +385,7 @@ export const usePanelBuilder = () => {
     gap.value = 2.5
     railWidth.value = 5
     separation.value = 'mousebites'
-    routingRadius.value = 0
+    routingRadius.value = 0.5
     fiducialSide.value = 'none'
     controlledTabs.value = false
     optimizeTabs.value = false
