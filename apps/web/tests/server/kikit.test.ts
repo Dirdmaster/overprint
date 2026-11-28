@@ -1,0 +1,30 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { runKiKit, MAX_KIKIT_BYTES } from '../../server/utils/kikit.ts'
+
+const python = process.env.OVERPRINT_KIKIT_TEST_PYTHON
+const rectangle = (x: number) => [[[x, 0], [x + 25, 0], [x + 25, 44], [x, 44], [x, 0]]]
+
+test('KiKit rejects oversized jobs before launching an interpreter', async () => {
+  await assert.rejects(runKiKit('missing-python', '', ' '.repeat(MAX_KIKIT_BYTES + 1)), /8 MB/)
+})
+test('cancelled KiKit jobs do not launch an interpreter', async () => {
+  await assert.rejects(runKiKit('missing-python', '', '{}', AbortSignal.abort()), { name: 'AbortError' })
+})
+test('installed KiKit generates compact panels and scores from saved outlines', { skip: !python }, async () => {
+  const script = await readFile(new URL('../../native/kikit/adapter.py', import.meta.url), 'utf8')
+  const run = (job: object) => runKiKit(python!, script, JSON.stringify(job)) as Promise<{
+    engine: string; version: string; outline: number[][][]; bites: number[][]; scores: number[][][]
+  }>
+  const result = await run({ boards: [rectangle(0), rectangle(27.5)], gap: 2.5, frame: 'none' })
+  assert.equal(result.engine, 'kikit')
+  assert.ok(result.version)
+  assert.ok(result.bites.length > 0)
+  assert.equal(Math.max(...result.outline[0]!.map(p => p[0]!)), 52.5)
+  assert.equal(Math.max(...result.outline[0]!.map(p => p[1]!)), 44)
+  const scored = await run({ boards: [rectangle(0), rectangle(25)], gap: 2.5, frame: 'none', separation: 'vcuts' })
+  assert.deepEqual(scored.scores, [[[25, 0], [25, 44]]])
+  assert.deepEqual(scored.bites, [])
+  await assert.rejects(run({ boards: [rectangle(0), rectangle(20)], gap: 2.5 }), /overlap/)
+})
