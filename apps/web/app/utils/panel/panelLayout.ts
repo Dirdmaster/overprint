@@ -27,19 +27,20 @@ export const validPanelTabs = (tabs: PanelTabs) =>
     ((tabs.mode === undefined || tabs.mode === 'fixed') &&
       Number.isInteger(tabs.count) && tabs.count >= 1 && tabs.count <= 4))
 export type PanelSourceLayout = { bounds: BoardPackage['bounds']; quantity: number }
-export type PanelSettings = { columns: number; gap: number; railWidth?: number }
+export type PanelSettings = { columns: number; gap: number; railWidth?: number; separation?: SeparationMode }
 
-export const layoutPanel = (sources: PanelSourceLayout[], { columns, gap, railWidth = PANEL_RAIL }: PanelSettings): PanelPlacement[] => {
+export const layoutPanel = (sources: PanelSourceLayout[], { columns, gap, railWidth = PANEL_RAIL, separation = 'mousebites' }: PanelSettings): PanelPlacement[] => {
   if (!Number.isInteger(columns) || columns < 1 || columns > MAX_PANEL_COPIES) {
     throw new Error('Choose between 1 and 36 columns.')
   }
-  if (!Number.isFinite(gap) || gap < 2 || gap > 5) throw new Error('Choose a routing gap between 2 and 5 mm.')
+  if (separation === 'vcuts') gap = 0
+  if (separation !== 'vcuts' && (!Number.isFinite(gap) || gap < 2 || gap > 5)) throw new Error('Choose a routing gap between 2 and 5 mm.')
   const quantity = sources.reduce((sum, source) => sum + source.quantity, 0)
   if (quantity < 1 || quantity > MAX_PANEL_COPIES || sources.some(s => !Number.isInteger(s.quantity) || s.quantity < 1)) {
     throw new Error('Use between 1 and 36 total copies.')
   }
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
-  const margin = railWidth + gap
+  const margin = railWidth + (separation === 'vcuts' ? 0 : gap)
   const placements: PanelPlacement[] = []
   let x = margin, y = margin, rowHeight = 0
   for (const [source, { bounds, quantity }] of sources.entries()) {
@@ -72,7 +73,7 @@ export const placedBounds = (bounds: BoardPackage['bounds'], placement: PanelPla
 export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number, railWidth = PANEL_RAIL, separation: SeparationMode = 'mousebites') => {
   const rectangles = placements.map(placement => placedBounds(sources[placement.source]!.bounds, placement))
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
-  const margin = railWidth + gap
+  const margin = railWidth + (separation === 'vcuts' ? 0 : gap)
   const x = Math.min(...rectangles.map(rect => rect.x)) - margin
   const y = Math.min(...rectangles.map(rect => rect.y)) - margin
   const width = Math.max(...rectangles.map(rect => rect.x + rect.width)) + margin - x

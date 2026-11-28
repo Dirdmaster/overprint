@@ -149,20 +149,39 @@ class PanelCamChecks(unittest.TestCase):
         left, top, right, bottom = result["bounds"]
         self.assertGreaterEqual(right - left, 70)
         self.assertGreaterEqual(bottom - top, 70)
-        self.assertEqual(len(result["scores"]), 2)
+        self.assertEqual(len(result["scores"]), 4)
         inner = load_source({"files": board["fabrication"]["files"], "bounds": board["bounds"]})[2].bounds
         self.assertEqual(result["fiducials"]["points"][0], (
-            (left + inner[0] - 2.5) / 2, (top + inner[1] - 2.5) / 2,
+            (left + inner[0]) / 2, (top + inner[1]) / 2,
         ))
         for start, end in result["scores"]:
-            self.assertEqual(start[1], top)
-            self.assertEqual(end[1], bottom)
+            self.assertTrue((start[1] == top and end[1] == bottom) or
+                            (start[0] == left and end[0] == right))
         self.assertIn("fabrication/V_Cuts.gbr", result["files"])
         scores = read_gerber("scores.gbr", result["files"]["fabrication/V_Cuts.gbr"])
-        self.assertEqual(len(scores.objects), 2)
+        self.assertEqual(len(scores.objects), 4)
         self.assertEqual(result["localOutlines"][0], rings(load_source({
             "files": board["fabrication"]["files"], "bounds": board["bounds"],
         })[2]))
+
+    def test_zero_gap_scores_fill_sheet_without_bridges(self):
+        native = box(1, 1, 24, 43).buffer(1, quad_segs=16).difference(box(10, 3, 15, 4))
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": f"Board {i}", "x": x, "y": 0, "rotation": 0})
+                  for i, x in enumerate((0, 25))]
+        profile, bites = make_profile(boards, 2.5, 8, {"edges": [], "count": 0}, "vcuts")
+        self.assertEqual(bites, [])
+        self.assertEqual(profile.bounds, (-10, -13, 60, 57))
+        cells = unary_union([box(*board.shape.bounds) for board in boards])
+        sheet = box(*profile.bounds)
+        expected = sheet.difference(cells.difference(unary_union([board.shape for board in boards])))
+        self.assertTrue(profile.equals(expected))
+        self.assertTrue(profile.is_valid)
+        # No long routing slots alongside the scored shared edge.
+        self.assertTrue(profile.covers(box(24.5, 2, 25.5, 42)))
+        scores = score_lines(boards, profile.bounds)
+        self.assertEqual(len(scores), 5)
+        self.assertEqual([line.coords[0][0] for line in scores[:3]], [0, 25, 50])
 
     def test_full_length_score_rejects_a_board_in_its_path(self):
         source = ({}, {}, box(0, 0, 25, 44), [])

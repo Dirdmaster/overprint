@@ -539,6 +539,8 @@ def optimized_tabs(placements, shapes, gap, settings):
 
 
 def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
+    if separation == "vcuts":
+        gap = 0
     boards = [p.shape for p in placements]
     pairs = [(a.distance(b), i, j) for (i, a), (j, b) in combinations(enumerate(boards), 2)]
     for distance, i, j in pairs:
@@ -554,6 +556,17 @@ def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
         outer = box(left - pad_x, top - pad_y, right + pad_x, bottom + pad_y)
         if max(right - left, bottom - top) > 475:
             raise ValueError("V-cut panels must fit within 475 × 475 mm.")
+    if separation == "vcuts":
+        cells = [box(*board.bounds) for board in boards]
+        if any(a.intersection(b).area > ARC_ERROR ** 2 for a, b in combinations(cells, 2)):
+            raise ValueError("V-cut board bounding boxes must not overlap.")
+        # Keep the complete scored sheet. Remove only native profile reliefs and
+        # cutouts, without introducing routed gutters or breakaway bridges.
+        reliefs = unary_union([cell.difference(board) for cell, board in zip(cells, boards)])
+        profile = outer.difference(reliefs)
+        if profile.geom_type != "Polygon":
+            raise ValueError("The routed V-cut reliefs split the panel into loose pieces.")
+        return profile, []
     frame = outer.difference(inner)
     frame_id = len(boards)
     shapes = [*boards, frame]
@@ -631,25 +644,15 @@ def write_gerber(layer):
     return layer.write_to_bytes(SETTINGS).decode().replace("\nG75\n", "\nG75*\n", 1) + "\n"
 
 
-def score_lines(placements, bounds, bites):
+def score_lines(placements, bounds, bites=None):
     left, top, right, bottom = bounds
     lines = {}
-    for offset in range(0, len(bites), 5):
-        row = bites[offset:offset + 5]
-        center = Point(sum(p.x for p in row) / 5, sum(p.y for p in row) / 5)
-        source = min(placements, key=lambda board: board.shape.boundary.distance(center))
-        contact = nearest_points(center, source.shape.boundary)[1]
-        vertical = max(p.x for p in row) - min(p.x for p in row) < ARC_ERROR
-        horizontal = max(p.y for p in row) - min(p.y for p in row) < ARC_ERROR
-        if not (vertical or horizontal):
-            raise ValueError("V-cuts need straight horizontal or vertical board edges. Change allowed tab edges.")
-        axis = 0 if vertical else 1
-        value = round(contact.x if vertical else contact.y, 6)
-        line = LineString([(value, top), (value, bottom)] if vertical else [(left, value), (right, value)])
-        # A score must be tangent to the source profile along the entire tab.
-        if any(abs(p.distance(source.shape.boundary) - BITE_OFFSET) > .01 for p in row):
-            raise ValueError("A V-cut contact is curved. Select a straight board edge.")
-        lines[(axis, value)] = line
+    for board in placements:
+        x0, y0, x1, y1 = board.shape.bounds
+        for axis, value in ((0, x0), (0, x1), (1, y0), (1, y1)):
+            value = round(value, 6)
+            lines[(axis, value)] = LineString(
+                [(value, top), (value, bottom)] if axis == 0 else [(left, value), (right, value)])
     for axis in (0, 1):
         positions = sorted(value for side, value in lines if side == axis)
         if any(b - a < 2 - ARC_ERROR for a, b in pairwise(positions)):
@@ -733,7 +736,7 @@ def build_panel(job):
     if scores:
         bites = []
     routing_radius = job.get("routingRadius", 0)
-    if routing_radius:
+    if routing_radius and separation != "vcuts":
         outline = round_routing_corners(outline, placements, routing_radius)
     layers, drills = {}, {}
     for index, placement in enumerate(placements):
@@ -754,7 +757,8 @@ def build_panel(job):
 
     fiducial_side = job.get("fiducialSide", "none")
     x0, y0, x1, y1 = unary_union([board.shape for board in placements]).bounds
-    inner_bounds = (x0 - job["gap"], y0 - job["gap"], x1 + job["gap"], y1 + job["gap"])
+    gap = 0 if separation == "vcuts" else job["gap"]
+    inner_bounds = (x0 - gap, y0 - gap, x1 + gap, y1 + gap)
     fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds)
     outline_rings = rings(outline)
     aperture = CircleAperture(.05, unit=MM)

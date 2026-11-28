@@ -9,8 +9,8 @@ const ringPath = (rings: PanelRings) => rings.map(ring => `M${ring.map(point => 
 export const buildPanel = async (name: string, projects: Composition[], placements: PanelPlacement[], options: { gap: number; railWidth?: number; separation?: SeparationMode; routingRadius?: number; fiducialSide?: FiducialSide; signal?: AbortSignal; tabs?: PanelTabs }) => {
   const { gap, separation = 'mousebites', railWidth = PANEL_RAIL, routingRadius = 0, fiducialSide = 'none', signal, tabs } = options
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
-  if (!validRoutingRadius(routingRadius)) throw new Error('Choose a routing radius between 0 and 1 mm.')
-  if (tabs && !validPanelTabs(tabs)) throw new Error('Choose between one and four tabs per selected edge.')
+  if (separation === 'mousebites' && !validRoutingRadius(routingRadius)) throw new Error('Choose a routing radius between 0 and 1 mm.')
+  if (separation === 'mousebites' && tabs && !validPanelTabs(tabs)) throw new Error('Choose between one and four tabs per selected edge.')
   assertPanelSize(panelBounds(projects.map(project => ({ bounds: project.board.bounds, quantity: 1 })), placements, gap, railWidth, separation))
   const fabrications = projects.map(project => {
     try { return prepareFabrication(project) } catch (error) {

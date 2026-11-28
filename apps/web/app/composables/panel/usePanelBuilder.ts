@@ -71,7 +71,7 @@ export const usePanelBuilder = () => {
   const tabCount = ref(2)
   const tabOverrides = shallowRef<Record<string, TabEdge[]>>({})
   const tabs = computed<PanelTabs | undefined>(() => {
-    if (!controlledTabs.value) return
+    if (!controlledTabs.value || separation.value === 'vcuts') return
     const edges = [...tabEdges.value]
     return optimizeTabs.value ? { mode: 'optimized', edges } : { edges, count: tabCount.value }
   })
@@ -124,11 +124,11 @@ export const usePanelBuilder = () => {
   const layout = computed(() => {
     if (!designs.value.length) return
     try {
-      if (!validRoutingRadius(routingRadius.value)) throw new Error(t('panel.invalidRoutingRadius'))
+      if (separation.value === 'mousebites' && !validRoutingRadius(routingRadius.value)) throw new Error(t('panel.invalidRoutingRadius'))
       if (tabs.value && !validPanelTabs(tabs.value)) throw new Error(t('panel.invalidTabCount'))
       if (!mixed.value && (!Number.isInteger(rows.value) || rows.value < 1))
         throw new Error(t('panel.invalidRows'))
-      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value, railWidth: railWidth.value })
+      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value })
       const positioned = adjusted.value ?? startingLayout
       const placements = positioned.map((placement, index) => ({
         ...placement, tabEdges: tabOverrides.value[copyKey(positioned, index)]
@@ -155,7 +155,7 @@ export const usePanelBuilder = () => {
   })
 
   watch(
-    [designs, rows, columns, gap, railWidth],
+    [designs, rows, columns, gap, railWidth, separation],
     () => {
       adjusted.value = undefined
     },
@@ -183,7 +183,7 @@ export const usePanelBuilder = () => {
       try {
         const panel = await buildPanel(
           title.value, designs.value.map(design => design.project), current.placements,
-          { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
+          { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
         )
         if (!controller.signal.aborted) preview.value = panel
       } catch (cause) {
@@ -305,7 +305,7 @@ export const usePanelBuilder = () => {
         title.value,
         current.map((design) => design.project),
         placements,
-        { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
+        { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
       )
     } finally {
       activeBuild = undefined
@@ -383,7 +383,7 @@ export const usePanelBuilder = () => {
         gap: gap.value,
         railWidth: railWidth.value,
         separation: separation.value,
-        routingRadius: routingRadius.value,
+        routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value,
         fiducialSide: fiducialSide.value,
         tabs: tabs.value,
         stackupConfirmed: stackupConfirmed.value,

@@ -65,7 +65,7 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
   const expected = layoutPanel(designs.map(({ project, record }) => ({
     bounds: project.board.bounds,
     quantity: record.quantity,
-  })), { columns: panel.columns, gap: panel.gap, railWidth: panel.railWidth })
+  })), { columns: panel.columns, gap: panel.gap, railWidth: panel.railWidth, separation: panel.separation })
   if (panel.designs.length === 1 && panel.rows * panel.columns !== panel.designs[0]!.quantity) {
     throw new Error('Saved panel rows and columns do not match the copy count.')
   }

@@ -239,7 +239,10 @@ const showJlcExport = () => {
               step="0.5"
             />
           </label>
-          <label class="grid gap-1 text-sm">
+          <label
+            v-if="separation === 'mousebites'"
+            class="grid gap-1 text-sm"
+          >
             {{ $t('panel.gap') }}
             <input
               v-model.number="gap"
@@ -250,7 +253,10 @@ const showJlcExport = () => {
               step="0.1"
             />
           </label>
-          <label class="grid gap-1 text-sm">
+          <label
+            v-if="separation === 'mousebites'"
+            class="grid gap-1 text-sm"
+          >
             {{ $t('panel.routingRadius') }}
             <input
               v-model.number="routingRadius"
@@ -288,7 +294,10 @@ const showJlcExport = () => {
             />
             {{ $t('panel.sameStack') }}
           </label>
-          <div class="space-y-3 border-t border-line pt-3">
+          <div
+            v-if="separation === 'mousebites'"
+            class="space-y-3 border-t border-line pt-3"
+          >
             <label class="flex items-center gap-2 text-sm font-medium">
               <input
                 v-model="controlledTabs"
@@ -331,11 +340,11 @@ const showJlcExport = () => {
             </template>
           </div>
           <PanelPlacements
-            v-if="(mixed || controlledTabs) && layout?.placements"
+            v-if="(mixed || (controlledTabs && separation === 'mousebites')) && layout?.placements"
             :placements="layout.placements"
             :sources="sources"
             :names="designs.map((design) => design.record.name)"
-            :tab-edges="controlledTabs ? tabEdges : undefined"
+            :tab-edges="controlledTabs && separation === 'mousebites' ? tabEdges : undefined"
             @edit="setPlacement"
             @override-tabs="setTabOverride"
             @reset="adjusted = undefined"
