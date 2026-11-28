@@ -5,6 +5,8 @@ export const validRailWidth = (width: number) => Number.isFinite(width) && width
 export const MAX_ROUTING_RADIUS = 1
 export const validRoutingRadius = (radius: number) =>
   Number.isFinite(radius) && radius >= 0 && radius <= MAX_ROUTING_RADIUS
+export const SEPARATION_MODES = ['mousebites', 'vcuts'] as const
+export type SeparationMode = (typeof SEPARATION_MODES)[number]
 export const FIDUCIAL_SIDES = ['none', 'front', 'back', 'both'] as const
 export type FiducialSide = (typeof FIDUCIAL_SIDES)[number]
 export const MAX_PANEL_DESIGNS = 10
@@ -67,17 +69,17 @@ export const placedBounds = (bounds: BoardPackage['bounds'], placement: PanelPla
   }
 }
 
-export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number, railWidth = PANEL_RAIL) => {
+export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number, railWidth = PANEL_RAIL, separation: SeparationMode = 'mousebites') => {
   const rectangles = placements.map(placement => placedBounds(sources[placement.source]!.bounds, placement))
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
   const margin = railWidth + gap
   const x = Math.min(...rectangles.map(rect => rect.x)) - margin
   const y = Math.min(...rectangles.map(rect => rect.y)) - margin
-  return {
-    x, y,
-    width: Math.max(...rectangles.map(rect => rect.x + rect.width)) + margin - x,
-    height: Math.max(...rectangles.map(rect => rect.y + rect.height)) + margin - y,
-  }
+  const width = Math.max(...rectangles.map(rect => rect.x + rect.width)) + margin - x
+  const height = Math.max(...rectangles.map(rect => rect.y + rect.height)) + margin - y
+  const extraX = separation === 'vcuts' ? Math.max(0, 70 - width) : 0
+  const extraY = separation === 'vcuts' ? Math.max(0, 70 - height) : 0
+  return { x: x - extraX / 2, y: y - extraY / 2, width: width + extraX, height: height + extraY }
 }
 
 export const assertPanelSize = ({ width, height }: BoardPackage['bounds']) => {

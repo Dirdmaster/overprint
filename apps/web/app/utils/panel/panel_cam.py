@@ -538,7 +538,7 @@ def optimized_tabs(placements, shapes, gap, settings):
     raise ValueError("Could not find a supported tab layout. Allow more edges, change the spacing, or place tabs by count.")
 
 
-def make_profile(placements, gap, rail, settings=None):
+def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
     boards = [p.shape for p in placements]
     pairs = [(a.distance(b), i, j) for (i, a), (j, b) in combinations(enumerate(boards), 2)]
     for distance, i, j in pairs:
@@ -546,7 +546,15 @@ def make_profile(placements, gap, rail, settings=None):
             raise ValueError(f"{placements[i].name} and {placements[j].name} overlap or leave less than {gap:g} mm for routing.")
     x0, y0, x1, y1 = unary_union(boards).bounds
     inner = box(x0 - gap, y0 - gap, x1 + gap, y1 + gap)
-    frame = inner.buffer(rail, join_style="mitre").difference(inner)
+    outer = inner.buffer(rail, join_style="mitre")
+    if separation == "vcuts":
+        left, top, right, bottom = outer.bounds
+        pad_x = max(0, 70 - (right - left)) / 2
+        pad_y = max(0, 70 - (bottom - top)) / 2
+        outer = box(left - pad_x, top - pad_y, right + pad_x, bottom + pad_y)
+        if max(right - left, bottom - top) > 475:
+            raise ValueError("V-cut panels must fit within 475 × 475 mm.")
+    frame = outer.difference(inner)
     frame_id = len(boards)
     shapes = [*boards, frame]
     if settings is not None:
@@ -623,7 +631,45 @@ def write_gerber(layer):
     return layer.write_to_bytes(SETTINGS).decode().replace("\nG75\n", "\nG75*\n", 1) + "\n"
 
 
-def add_fiducials(layers, outline, bites, side, rail=5, scores=()):
+def score_lines(placements, bounds, bites):
+    left, top, right, bottom = bounds
+    lines = {}
+    for offset in range(0, len(bites), 5):
+        row = bites[offset:offset + 5]
+        center = Point(sum(p.x for p in row) / 5, sum(p.y for p in row) / 5)
+        source = min(placements, key=lambda board: board.shape.boundary.distance(center))
+        contact = nearest_points(center, source.shape.boundary)[1]
+        vertical = max(p.x for p in row) - min(p.x for p in row) < ARC_ERROR
+        horizontal = max(p.y for p in row) - min(p.y for p in row) < ARC_ERROR
+        if not (vertical or horizontal):
+            raise ValueError("V-cuts need straight horizontal or vertical board edges. Change allowed tab edges.")
+        axis = 0 if vertical else 1
+        value = round(contact.x if vertical else contact.y, 6)
+        line = LineString([(value, top), (value, bottom)] if vertical else [(left, value), (right, value)])
+        # A score must be tangent to the source profile along the entire tab.
+        if any(abs(p.distance(source.shape.boundary) - BITE_OFFSET) > .01 for p in row):
+            raise ValueError("A V-cut contact is curved. Select a straight board edge.")
+        lines[(axis, value)] = line
+    for axis in (0, 1):
+        positions = sorted(value for side, value in lines if side == axis)
+        if any(b - a < 2 - ARC_ERROR for a, b in pairwise(positions)):
+            raise ValueError("Parallel V-cuts need at least 2 mm spacing.")
+        if len(positions) > 25:
+            raise ValueError("Use at most 25 V-cut lines per direction.")
+    for line in lines.values():
+        for board in placements:
+            if line.intersects(board.shape.buffer(-ARC_ERROR)):
+                raise ValueError(f"A full-length V-cut crosses {board.name}. Change placement or allowed edges.")
+            local = affinity.scale(
+                affinity.rotate(affinity.translate(line, -board.x, -board.y), -board.angle, origin=(0, 0)),
+                yfact=-1, origin=(0, 0))
+            clearance = local.buffer(.4 + ARC_ERROR, cap_style="square")
+            if any(layer.hits(clearance) for layer in board.source[3]):
+                raise ValueError(f"A V-cut needs 0.4 mm copper and drill clearance on {board.name}.")
+    return [lines[key] for key in sorted(lines)]
+
+
+def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=None):
     if side == "none":
         return []
     left, top, right, bottom = outline.bounds
@@ -632,20 +678,38 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=()):
     inset = max(FIDUCIAL_INSET, rail / 2)
     points = [(left + inset, top + inset), (right - inset, top + inset), (left + inset, bottom - inset)]
     if rail >= 8:
-        points[1] = (right - inset, top + inset + 5)
+        inner_left, inner_top, inner_right, inner_bottom = inner_bounds or (
+            left + rail, top + rail, right - rail, bottom - rail)
+        center_left = (left + inner_left) / 2
+        center_right = (right + inner_right) / 2
+        center_top = (top + inner_top) / 2
+        center_bottom = (bottom + inner_bottom) / 2
+        points = [(center_left, center_top), (center_right, center_top + 5), (center_left, center_bottom)]
     opening_radius = FIDUCIAL_MASK_DIAMETER / 2
     keepout = opening_radius + BITE_CLEARANCE + ARC_ERROR
-    for x, y in points:
-        point = Point(x, y)
-        if (not outline.covers(point) or outline.boundary.distance(point) < keepout or
-                any(point.distance(bite) < keepout + BITE_DIAMETER / 2 for bite in bites)):
-            raise ValueError("A rail fiducial is too close to routing or a mouse bite.")
     prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
+    mask_openings = [ClearanceLayer(layers[f"fabrication/{prefix}_Mask.gbr"].objects) for prefix in prefixes]
+    chosen = []
+    for index, (x, y) in enumerate(points):
+        # Search along the rail centerline if a full-panel score would clip
+        # the initial mark. Reject the export if no clear position exists.
+        offsets = range(0, int(max(right - left, bottom - top)), 2) if rail >= 8 else (0,)
+        for offset in offsets:
+            candidate = (x + offset, y) if index == 0 else (x, y + offset if index == 1 else y - offset)
+            point = Point(candidate)
+            window = Point(point.x, -point.y).buffer(keepout)
+            if (outline.covers(point) and outline.boundary.distance(point) >= keepout and
+                    all(point.distance(bite) >= keepout + BITE_DIAMETER / 2 for bite in bites) and
+                    all(point.distance(line) >= keepout + .4 for line in scores) and
+                    all(point.distance(Point(previous)) >= 2 * keepout for previous in chosen) and
+                    not any(mask.hits(window) for mask in mask_openings)):
+                chosen.append(candidate)
+                break
+        else:
+            raise ValueError("No clear fiducial position fits on the rail. Increase rail width or change the score lines.")
+    points = chosen
     for prefix in prefixes:
         mask = layers[f"fabrication/{prefix}_Mask.gbr"]
-        mask_openings = ClearanceLayer(mask.objects)
-        if any(mask_openings.hits(Point(x, -y).buffer(keepout)) for x, y in points):
-            raise ValueError("A rail fiducial is too close to an existing solder mask opening.")
         for layer, diameter in ((layers[f"fabrication/{prefix}_Cu.gbr"], FIDUCIAL_COPPER_DIAMETER),
                                 (mask, FIDUCIAL_MASK_DIAMETER)):
             aperture = CircleAperture(diameter, unit=MM)
@@ -663,7 +727,11 @@ def build_panel(job):
     placements = [
         Placement(sources[p["source"]], {**p, "name": f'{job["sources"][p["source"]]["name"]} (copy {i + 1})'})
         for i, p in enumerate(job["placements"])]
-    outline, bites = make_profile(placements, job["gap"], job["rail"], job.get("tabs"))
+    separation = job.get("separation", "mousebites")
+    outline, bites = make_profile(placements, job["gap"], job["rail"], job.get("tabs"), separation)
+    scores = score_lines(placements, outline.bounds, bites) if separation == "vcuts" else []
+    if scores:
+        bites = []
     routing_radius = job.get("routingRadius", 0)
     if routing_radius:
         outline = round_routing_corners(outline, placements, routing_radius)
@@ -685,19 +753,47 @@ def build_panel(job):
             drills.setdefault(role, ExcellonFile()).merge(placement.transform_cam(drill))
 
     fiducial_side = job.get("fiducialSide", "none")
-    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"])
+    x0, y0, x1, y1 = unary_union([board.shape for board in placements]).bounds
+    inner_bounds = (x0 - job["gap"], y0 - job["gap"], x1 + job["gap"], y1 + job["gap"])
+    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds)
     outline_rings = rings(outline)
     aperture = CircleAperture(.05, unit=MM)
     layers[PROFILE] = GerberFile(
         objects=[Line(x, -y, tx, -ty, aperture, unit=MM)
                  for ring in outline_rings for (x, y), (tx, ty) in pairwise(ring)],
         file_attrs={".FileFunction": ["Profile", "NP"]})
+    if scores:
+        score_tool = CircleAperture(.1, unit=MM)
+        score_objects = [
+            Line(x, -y, tx, -ty, score_tool, unit=MM)
+            for line in scores for (x, y), (tx, ty) in [list(line.coords)]]
+        layers["fabrication/V_Cuts.gbr"] = GerberFile(
+            objects=score_objects,
+            file_attrs={".FileFunction": ["Vcut"], ".FilePolarity": ["Positive"]})
+        # JLCPCB requires score marks on the outline layer. Keep the geometric
+        # rings separate for the browser mask and full-color registration.
+        layers[PROFILE].objects.extend(deepcopy(score_objects))
+        left, top, right, _ = outline.bounds
+        caption = [
+            [(0, 0), (.5, 1.5), (1, 0)],
+            [(1.3, .75), (2, .75)],
+            [(3.3, 0), (2.5, 0), (2.5, 1.5), (3.3, 1.5)],
+            [(3.8, 0), (3.8, 1.5), (4.8, 1.5), (4.8, 0)],
+            [(5.2, 0), (6.2, 0)], [(5.7, 0), (5.7, 1.5)],
+        ]
+        for stroke in caption:
+            layers[PROFILE].objects.extend(
+                Line((left + right) / 2 - 3.1 + x, -(top + .5 + y),
+                     (left + right) / 2 - 3.1 + tx, -(top + .5 + ty), score_tool, unit=MM)
+                for (x, y), (tx, ty) in pairwise(stroke))
     bite_tool = ExcellonTool(BITE_DIAMETER, plated=False, unit=MM)
     role = f'TF.FileFunction,NonPlated,1,{job["copperLayers"]},NPTH'
     drills.setdefault(role, ExcellonFile()).objects.extend(
         Flash(p.x, -p.y, bite_tool, unit=MM) for p in bites)
 
     files = {name: write_gerber(layer) for name, layer in layers.items()}
+    if scores:
+        files[PROFILE] = "G04 V-CUT: full-panel straight score lines; closed contours are CNC routing*\n" + files[PROFILE]
     for index, (role, drill) in enumerate(drills.items()):
         files[f"fabrication/drill-{index}.drl"] = (
             f"; #@! {role}\n" + drill.write_to_bytes(SETTINGS).decode() + "\n")
@@ -707,6 +803,7 @@ def build_panel(job):
         "fiducials": {"points": fiducials, "side": fiducial_side,
                       "copperDiameter": FIDUCIAL_COPPER_DIAMETER, "maskDiameter": FIDUCIAL_MASK_DIAMETER},
         "bites": [list(p.coords[0]) for p in bites],
+        "scores": [[list(point) for point in line.coords] for line in scores],
         "localOutlines": [rings(source[2]) for source in sources],
         "boardOutlines": [rings(p.shape) for p in placements],
         "bounds": list(outline.bounds),

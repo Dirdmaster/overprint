@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   FIDUCIAL_SIDES,
+  SEPARATION_MODES,
   MAX_PANEL_COPIES,
   MAX_PANEL_DESIGNS,
   MAX_ROUTING_RADIUS
@@ -27,6 +28,7 @@ const {
   fabricationError,
   gap,
   railWidth,
+  separation,
   routingRadius,
   fiducialSide,
   layout,
@@ -205,6 +207,27 @@ const showJlcExport = () => {
               />
             </label>
           </div>
+          <label class="grid gap-1 text-sm">
+            {{ $t('panel.separation') }}
+            <select
+              v-model="separation"
+              class="rounded-md border border-line bg-surface p-2"
+            >
+              <option
+                v-for="mode in SEPARATION_MODES"
+                :key="mode"
+                :value="mode"
+              >
+                {{ $t(`panel.separationMode.${mode}`) }}
+              </option>
+            </select>
+            <span
+              v-if="separation === 'vcuts'"
+              class="text-xs text-muted"
+            >
+              {{ $t('panel.vcutHint') }}
+            </span>
+          </label>
           <label class="grid gap-1 text-sm">
             {{ $t('panel.railWidth') }}
             <input
@@ -420,6 +443,7 @@ const showJlcExport = () => {
             :board="displayed?.board"
             :bite-holes="displayed?.biteHoles"
             :fiducials="displayed?.fiducials"
+            :scores="displayed?.scores"
             :projects="previewProjects"
             :placements="pending?.placements ?? layout.placements"
             :side="side"

@@ -6,6 +6,7 @@ import {
   placedBounds,
   validPanelTabs,
   validRoutingRadius,
+  type SeparationMode,
   type TabEdge,
   type FiducialSide,
   type PanelTabs,
@@ -60,7 +61,8 @@ export const usePanelBuilder = () => {
   const rows = ref(1)
   const columns = ref(2)
   const gap = ref(2.5)
-  const railWidth = ref(8)
+  const railWidth = ref(5)
+  const separation = ref<SeparationMode>('mousebites')
   const routingRadius = ref(0)
   const fiducialSide = ref<FiducialSide>('none')
   const controlledTabs = ref(false)
@@ -131,7 +133,7 @@ export const usePanelBuilder = () => {
       const placements = positioned.map((placement, index) => ({
         ...placement, tabEdges: tabOverrides.value[copyKey(positioned, index)]
       }))
-      return { placements, bounds: panelBounds(sources.value, placements, gap.value, railWidth.value) }
+      return { placements, bounds: panelBounds(sources.value, placements, gap.value, railWidth.value, separation.value) }
     } catch (cause) {
       return { error: cause instanceof Error ? cause.message : String(cause) }
     }
@@ -160,7 +162,7 @@ export const usePanelBuilder = () => {
     { flush: 'sync' }
   )
   watch(
-    [designs, rows, columns, gap, railWidth, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
+    [designs, rows, columns, gap, railWidth, separation, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
     () => {
       preview.value = undefined
       previewError.value = ''
@@ -170,7 +172,7 @@ export const usePanelBuilder = () => {
     { flush: 'sync' }
   )
 
-  watch([ready, layout, fabricationError, tabs, fiducialSide], ([loaded, current, problem, settings, markers], _, onCleanup) => {
+  watch([ready, layout, fabricationError, tabs, fiducialSide, separation], ([loaded, current, problem, settings, markers], _, onCleanup) => {
     if (!loaded || !current?.placements || problem || preview.value) {
       checking.value = false
       return
@@ -181,7 +183,7 @@ export const usePanelBuilder = () => {
       try {
         const panel = await buildPanel(
           title.value, designs.value.map(design => design.project), current.placements,
-          { gap: gap.value, railWidth: railWidth.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
+          { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
         )
         if (!controller.signal.aborted) preview.value = panel
       } catch (cause) {
@@ -303,7 +305,7 @@ export const usePanelBuilder = () => {
         title.value,
         current.map((design) => design.project),
         placements,
-        { gap: gap.value, railWidth: railWidth.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
+        { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
       )
     } finally {
       activeBuild = undefined
@@ -322,6 +324,7 @@ export const usePanelBuilder = () => {
       columns.value = record.columns
       gap.value = record.gap
       railWidth.value = record.railWidth ?? 5
+      separation.value = record.separation ?? 'mousebites'
       routingRadius.value = record.routingRadius ?? 0
       fiducialSide.value = record.fiducialSide ?? 'none'
       controlledTabs.value = !!record.tabs
@@ -349,7 +352,8 @@ export const usePanelBuilder = () => {
     rows.value = 1
     columns.value = 2
     gap.value = 2.5
-    railWidth.value = 8
+    railWidth.value = 5
+    separation.value = 'mousebites'
     routingRadius.value = 0
     fiducialSide.value = 'none'
     controlledTabs.value = false
@@ -378,6 +382,7 @@ export const usePanelBuilder = () => {
         columns: columns.value,
         gap: gap.value,
         railWidth: railWidth.value,
+        separation: separation.value,
         routingRadius: routingRadius.value,
         fiducialSide: fiducialSide.value,
         tabs: tabs.value,
@@ -478,7 +483,7 @@ export const usePanelBuilder = () => {
   }
   return {
     adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
-    fabricationError, gap, railWidth, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
+    fabricationError, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
     quantity, ready, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
     savedPanels, selected, setPlacement, setQuantity, side, sources, stackupConfirmed, title, workspace,
     controlledTabs, optimizeTabs, tabEdges, tabCount, setTabOverride,

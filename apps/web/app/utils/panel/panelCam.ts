@@ -1,11 +1,12 @@
 import type { BoardPackage } from '../boardPackage'
-import type { FiducialSide, PanelPlacement, PanelTabs } from './panelLayout'
+import type { SeparationMode, FiducialSide, PanelPlacement, PanelTabs } from './panelLayout'
 
 export type PanelCamJob = {
   sources: { name: string; bounds: BoardPackage['bounds']; files: Record<string, string> }[]
   placements: PanelPlacement[]
   gap: number
   rail: number
+  separation: SeparationMode
   routingRadius: number
   fiducialSide: FiducialSide
   copperLayers: number
@@ -24,6 +25,7 @@ export type PanelCamResult = {
   localOutlines: PanelRings[]
   boardOutlines: PanelRings[]
   bites: Point[]
+  scores: [Point, Point][]
   biteDiameter: number
   fiducials: PanelFiducials
   bounds: [number, number, number, number]

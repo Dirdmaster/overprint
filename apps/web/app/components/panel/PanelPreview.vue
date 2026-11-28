@@ -9,6 +9,7 @@ const props = defineProps<{
   railWidth: number
   bounds: BoardPackage['bounds']
   board?: BoardPackage
+  scores?: [number[], number[]][]
   biteHoles?: string
   fiducials?: PanelFiducials
   projects: Composition[]
@@ -150,6 +151,21 @@ watch(
             :href="`#${surfaceId(copy.source)}`"
           />
         </g>
+      </g>
+      <g
+        class="pointer-events-none stroke-ink/70"
+        stroke-width=".12"
+        stroke-dasharray=".8 .5"
+        aria-label="V-cut score lines"
+      >
+        <line
+          v-for="([start, end], index) in scores"
+          :key="index"
+          :x1="start[0]"
+          :y1="start[1]"
+          :x2="end[0]"
+          :y2="end[1]"
+        />
       </g>
       <g v-if="visibleFiducials">
         <g

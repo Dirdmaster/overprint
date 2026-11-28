@@ -375,3 +375,47 @@ test('reopens rounded routing and exports one shared side bridge', async ({ page
     }
   }
 })
+
+test('exports V-cuts with routed corners and centered rail fiducials', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await importCoupon(page, 'coupon-a')
+  await page.getByRole('button', { name: 'Create panel', exact: true }).click()
+  await page.getByLabel('Rail width (mm)').fill('8')
+  await page.getByLabel('Separation method').selectOption('vcuts')
+  await page.getByLabel('Routing radius (mm)').fill('1')
+  await page.getByLabel('Rail fiducials').selectOption('both')
+  await page.getByRole('checkbox', { name: 'Choose tab edges' }).check()
+  await page.getByRole('checkbox', { name: 'Optimize tabs' }).check()
+  await page.getByRole('textbox', { name: 'Panel name' }).fill('V-cut panel')
+  await page.getByRole('button', { name: 'Save panel', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Panel saved')
+  await page.reload()
+  await page.getByRole('combobox', { name: 'Open saved panel' }).selectOption({ label: 'V-cut panel' })
+  await expect(page.getByLabel('Rail width (mm)')).toHaveValue('8')
+  await expect(page.getByLabel('Separation method')).toHaveValue('vcuts')
+  const download = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  await expect(download).toBeEnabled({ timeout: camResultTimeout })
+  const preview = page.getByRole('img', { name: 'Panel front preview' })
+  const lines = preview.getByLabel('V-cut score lines').locator('line')
+  await expect(lines).toHaveCount(4)
+  const scoreCoordinates = await lines.evaluateAll(lines => lines.map(line =>
+    ['x1', 'y1', 'x2', 'y2'].map(key => Number(line.getAttribute(key)))))
+  const [, top, , height] = (await preview.getAttribute('viewBox'))!.split(' ').map(Number)
+  expect(scoreCoordinates.every(([x1, y1, x2, y2]) => x1 === x2 && y1 === top && y2 === top! + height!)).toBe(true)
+  await expect(preview.locator('circle[r="0.5"]')).toHaveCount(3)
+  const event = page.waitForEvent('download')
+  await download.click()
+  const files = unzipSync(readFileSync((await (await event).path())!))
+  const scoring = strFromU8(files['V_Cuts.gbr']!)
+  const gerberLines = [...scoring.matchAll(/^X(-?\d+)Y(-?\d+)D02\*\nX(-?\d+)Y(-?\d+)D01\*$/gm)]
+    .map(([, x1, y1, x2, y2]) => [Number(x1) / 1e6, -Number(y1) / 1e6 || 0, Number(x2) / 1e6, -Number(y2) / 1e6 || 0])
+  expect(gerberLines).toEqual(scoreCoordinates)
+  const profile = strFromU8(files['Gerber_BoardOutlineLayer.GKO']!)
+  expect(profile).toContain('G04 V-CUT:')
+  for (const line of scoring.matchAll(/^X(-?\d+)Y(-?\d+)D02\*\nX(-?\d+)Y(-?\d+)D01\*$/gm)) {
+    expect(profile).toContain(line[0])
+  }
+  expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).not.toContain('C0000.600000')
+  expect(strFromU8(files['Gerber_BoardOutlineLayer.GKO']!).match(/D01/g)!.length).toBeGreaterThan(200)
+  await page.screenshot({ path: testInfo.outputPath('vcuts-front.png'), fullPage: true })
+})

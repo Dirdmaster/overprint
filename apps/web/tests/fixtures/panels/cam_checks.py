@@ -136,6 +136,51 @@ class PanelCamChecks(unittest.TestCase):
             (left + 4, top + 4), (right - 4, top + 9), (left + 4, bottom - 4),
         ])
 
+    def test_vcuts_keep_rounded_boards_and_export_full_panel_scores(self):
+        board = json.loads(fixture_data)["board"]
+        result = build_panel({
+            "sources": [{"name": "Board", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+            "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+            "gap": 2.5, "rail": 8, "copperLayers": 2, "routingRadius": 1,
+            "tabs": {"mode": "optimized", "edges": ["left", "right"]}, "separation": "vcuts",
+            "fiducialSide": "both",
+        })
+        self.assertEqual(result["bites"], [])
+        left, top, right, bottom = result["bounds"]
+        self.assertGreaterEqual(right - left, 70)
+        self.assertGreaterEqual(bottom - top, 70)
+        self.assertEqual(len(result["scores"]), 2)
+        inner = load_source({"files": board["fabrication"]["files"], "bounds": board["bounds"]})[2].bounds
+        self.assertEqual(result["fiducials"]["points"][0], (
+            (left + inner[0] - 2.5) / 2, (top + inner[1] - 2.5) / 2,
+        ))
+        for start, end in result["scores"]:
+            self.assertEqual(start[1], top)
+            self.assertEqual(end[1], bottom)
+        self.assertIn("fabrication/V_Cuts.gbr", result["files"])
+        scores = read_gerber("scores.gbr", result["files"]["fabrication/V_Cuts.gbr"])
+        self.assertEqual(len(scores.objects), 2)
+        self.assertEqual(result["localOutlines"][0], rings(load_source({
+            "files": board["fabrication"]["files"], "bounds": board["bounds"],
+        })[2]))
+
+    def test_full_length_score_rejects_a_board_in_its_path(self):
+        source = ({}, {}, box(0, 0, 25, 44), [])
+        first = Placement(source, {"name": "First", "x": 0, "y": 0, "rotation": 0})
+        second = Placement(source, {"name": "Obstructing", "x": -10, "y": 50, "rotation": 0})
+        _, bites = make_profile([first], 2.5, 8, {"edges": ["left", "right"], "count": 1})
+        with self.assertRaisesRegex(ValueError, "crosses Obstructing"):
+            score_lines([first, second], (-20, -10, 40, 100), bites)
+
+    def test_score_clearance_rejects_copper_near_a_board_edge(self):
+        copper = ClearanceLayer([Flash(.3, -22, CircleAperture(.2, unit=MM), unit=MM)])
+        source = ({}, {}, box(0, 0, 25, 44), [copper])
+        board = Placement(source, {"name": "Edge copper", "x": 0, "y": 0, "rotation": 0})
+        # Place the bridge elsewhere so tab drills themselves are clear.
+        _, bites = make_profile([board], 2.5, 8, {"edges": ["left", "right"], "count": 2})
+        with self.assertRaisesRegex(ValueError, "0.4 mm copper"):
+            score_lines([board], (-10, -10, 35, 54), bites)
+
     def test_rounds_tab_shoulders_without_changing_native_cutouts(self):
         slot = box(8, 8, 12, 8.8)
         source = ({}, {}, box(0, 0, 20, 20).difference(slot), [])
