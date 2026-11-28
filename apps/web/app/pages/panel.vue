@@ -496,7 +496,7 @@ const showJlcExport = () => {
             </button>
           </div>
           <p
-            v-if="bounds"
+            v-if="displayed?.board && bounds"
             class="text-sm text-muted"
           >
             {{
@@ -533,10 +533,9 @@ const showJlcExport = () => {
         />
         <div class="flex flex-1 items-center justify-center rounded-lg bg-canvas p-4 sm:p-6">
           <PanelPreview
-            v-if="bounds && layout?.placements"
+            v-if="displayed?.board && bounds && layout?.placements && !checking"
             :bounds="bounds"
-            :rail-width="railWidth"
-            :board="displayed?.board"
+            :board="displayed.board"
             :bite-holes="displayed?.biteHoles"
             :fiducials="displayed?.fiducials"
             :scores="displayed?.scores"
@@ -545,19 +544,22 @@ const showJlcExport = () => {
             :side="side"
           />
           <p
+            v-else-if="checking || !ready"
+            aria-live="polite"
+            class="text-sm text-muted"
+          >
+            <template v-if="!ready">{{ $t('panel.checkingGenerator') }}</template>
+            <template v-else>
+              {{ engine === 'kikit' ? $t('panel.generatingKiKit') : $t('panel.checkingLayout') }}
+            </template>
+          </p>
+          <p
             v-else
             class="text-sm text-muted"
           >
-            {{ $t('panel.previewHint') }}
+            {{ previewError ? $t('panel.previewFailed') : $t('panel.previewHint') }}
           </p>
         </div>
-        <p
-          v-if="checking && !pending"
-          class="text-sm text-muted"
-          aria-live="polite"
-        >
-          {{ $t('panel.checkingLayout') }}
-        </p>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-sm text-muted">
             {{ $t('panel.quoteHint') }}

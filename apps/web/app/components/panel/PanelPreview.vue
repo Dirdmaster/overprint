@@ -6,9 +6,8 @@ import type { Composition } from '~/utils/project'
 import { type PanelPlacement } from '~/utils/panel/panelLayout'
 
 const props = defineProps<{
-  railWidth: number
   bounds: BoardPackage['bounds']
-  board?: BoardPackage
+  board: BoardPackage
   scores?: [number[], number[]][]
   biteHoles?: string
   fiducials?: PanelFiducials
@@ -29,20 +28,6 @@ const viewBox = computed(() => {
 const transform = computed(() => {
   const { x, width } = props.bounds
   return props.side === 'back' ? `translate(${2 * x + width} 0) scale(-1 1)` : undefined
-})
-const rect = (x: number, y: number, width: number, height: number) =>
-  `M${x},${y} h${width} v${height} h${-width} Z`
-const railOutline = computed(() => {
-  const { x, y, width, height } = props.bounds
-  return [
-    rect(x, y, width, height),
-    rect(
-      x + props.railWidth,
-      y + props.railWidth,
-      width - 2 * props.railWidth,
-      height - 2 * props.railWidth
-    )
-  ].join(' ')
 })
 const copies = computed(() =>
   props.placements.map(({ source, x, y, rotation }) => ({
@@ -89,7 +74,6 @@ watch(
   >
     <defs>
       <mask
-        v-if="board"
         :id="materialMask"
         maskUnits="userSpaceOnUse"
         :x="bounds.x"
@@ -121,17 +105,8 @@ watch(
       </template>
     </defs>
     <g :transform="transform">
-      <path
-        v-if="!board"
-        :d="railOutline"
-        :fill="projects[0]?.mask"
-        fill-rule="evenodd"
-        class="stroke-muted/50"
-        stroke-width=".12"
-      />
-      <g :mask="board ? `url(#${materialMask})` : undefined">
+      <g :mask="`url(#${materialMask})`">
         <path
-          v-if="board"
           :d="board.outline"
           :fill="projects[0]?.mask"
           fill-rule="evenodd"
@@ -194,7 +169,6 @@ watch(
         stroke-width=".1"
       />
       <path
-        v-if="board"
         :d="board.outline"
         fill="none"
         class="stroke-muted/50"

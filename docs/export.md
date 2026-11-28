@@ -68,3 +68,5 @@ The native adapter has been exercised with KiKit 1.7.2 and KiCad 10. Hosted-brow
 Use HTTPS for a network preview. Plain HTTP on a LAN IP is not a secure browser context, so browser UUID and encryption APIs are unavailable. Merely exposing the dev port does not make project editing and color export work remotely.
 
 A trusted HTTPS proxy can forward to the standalone server on loopback. Set `NUXT_KIKIT_TRUSTED_ORIGIN` to the exact HTTPS origin before starting that server. KiKit still requires a loopback peer and rejects other browser origins or direct remote requests, even when the caller spoofs the configured hostname. This setting does not expose KiKit on the hosted Cloudflare app. Keep the backend loopback-bound when using a private preview proxy.
+
+New panels prefer KiKit when its capability check succeeds; otherwise they use the browser generator. Saved panels retain their original generator, including legacy browser panels with no engine field. The preview and its dimensions appear only after generation returns actual geometry. Pending or failed jobs cannot display a synthetic frame or enable Download/Send.

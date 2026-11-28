@@ -63,6 +63,7 @@ export const usePanelBuilder = () => {
   )
   const rows = ref(1)
   const columns = ref(2)
+  const preferredEngine = ref<PanelEngine>('browser')
   const engine = ref<PanelEngine>('browser')
   const frame = ref<PanelFrame>('none')
   const padToMinimum = ref(false)
@@ -154,7 +155,7 @@ export const usePanelBuilder = () => {
   })
   const bounds = computed(() => displayed.value?.board.bounds ?? layout.value?.bounds)
   const canDownload = computed(() =>
-    !!preview.value && !preview.value.orderError && !busy.value && !pending.value && (!mixed.value || stackupConfirmed.value)
+    !!preview.value && !checking.value && !preview.value.orderError && !busy.value && !pending.value && (!mixed.value || stackupConfirmed.value)
   )
   const report = (cause: unknown) => {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -285,7 +286,14 @@ export const usePanelBuilder = () => {
 
   onMounted(async () => {
     try {
-      await reloadWorkspace()
+      const discoverEngine = async () => {
+        try {
+          const response = await fetch('/api/kikit', { signal: AbortSignal.timeout(35000) })
+          if (response.ok && (await response.json()).available === true) preferredEngine.value = 'kikit'
+        } catch { /* Browser generation remains available without the local adapter. */ }
+      }
+      await Promise.all([reloadWorkspace(), discoverEngine()])
+      engine.value = preferredEngine.value
       if (typeof route.query.panel === 'string') {
         await openPanel(route.query.panel)
         return
@@ -368,7 +376,7 @@ export const usePanelBuilder = () => {
     designs.value = []
     rows.value = 1
     columns.value = 2
-    engine.value = 'browser'
+    engine.value = preferredEngine.value
     frame.value = 'none'
     padToMinimum.value = false
     gap.value = 2.5

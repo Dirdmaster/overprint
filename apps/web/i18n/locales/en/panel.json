@@ -2,6 +2,9 @@
   "panel": {
     "create": "Create panel",
     "new": "New panel",
+    "checkingGenerator": "Checking available panel generators…",
+    "generatingKiKit": "Generating panel with KiKit…",
+    "previewFailed": "Panel generation failed. Adjust the settings shown above and try again.",
     "heading": "Panel builder",
     "settings": "Panel settings",
     "openSaved": "Open saved panel",

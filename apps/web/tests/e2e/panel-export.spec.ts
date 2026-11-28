@@ -2,6 +2,12 @@ import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { unzipSync, strFromU8 } from 'fflate'
 
+// These checks intentionally exercise saved browser-generator panels.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/kikit', route => route.request().method() === 'GET'
+    ? route.fulfill({ json: { available: false } }) : route.continue())
+})
+
 // Each build starts a fresh CAM worker and loads the local Python runtime.
 const camResultTimeout = 40_000
 
@@ -91,8 +97,8 @@ test('exports a repeated asymmetric panel directly from an Overprint project', a
   await columns.fill('1')
   await expect(front.locator('use')).toHaveCount(1)
   await rows.fill('2')
-  await expect(page.getByText('40.00 × 79.50 mm · 2 copies')).toBeVisible()
   await expect(downloadButton).toBeDisabled()
+  await expect(page.getByText('40.00 × 79.50 mm · 2 copies')).toBeVisible()
   await rows.fill('1')
   await columns.fill('2')
   await expect(page.getByText('67.50 × 46.00 mm · 2 copies')).toBeVisible()
