@@ -23,7 +23,7 @@ def build(job):
     from kikit.panelize import Panel
     from kikit.panelize_ui_impl import dummyFramingSubstrate, polygonToSubstrate
     from shapely import affinity
-    from shapely.geometry import Polygon, mapping
+    from shapely.geometry import Polygon, mapping, box
     from shapely.ops import unary_union
 
     frame = job.get("frame", "none")
@@ -93,11 +93,17 @@ def build(job):
             raise ValueError("Select a frame or rails to add minimum-size padding.")
         if radius:
             panel.addMillFillets(fromMm(radius))
+        # KiKit mill fillets operate on the merged sheet and can fill small
+        # source slots. Restore every native void inside the source cells.
+        native_voids = unary_union([box(*board.bounds).difference(board) for board in boards])
+        panel.boardSubstrate.substrates = panel.boardSubstrate.substrates.difference(native_voids)
         scores = []
         if separation == "vcuts":
             panel.makeVCuts([*cuts, *frame_cuts])
         else:
             panel.makeMouseBites([*cuts, *frame_cuts], fromMm(.6), fromMm(.95), fromMm(.28), fromMm(0))
+        if panel.errors:
+            raise ValueError("KiKit rejected the layout: " + "; ".join(message for _, message in panel.errors))
         shape = affinity.scale(panel.boardSubstrate.substrates, 1e-6, 1e-6, origin=(0, 0))
         if shape.geom_type != "Polygon" or not shape.is_valid:
             raise ValueError("KiKit produced disconnected substrate. Add rails or change the layout.")
