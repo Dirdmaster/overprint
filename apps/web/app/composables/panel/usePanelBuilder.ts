@@ -1,3 +1,4 @@
+import { disposePanelCam, preloadPanelCam } from '~/utils/panel/panelCam'
 import { buildPanel } from '~/utils/panel/panelExport'
 import {
   type PanelFrame,
@@ -285,6 +286,7 @@ export const usePanelBuilder = () => {
   }
 
   onMounted(async () => {
+    preloadPanelCam()
     try {
       const discoverEngine = async () => {
         try {
@@ -316,6 +318,7 @@ export const usePanelBuilder = () => {
   let activeBuild: AbortController | undefined
   onBeforeUnmount(() => {
     activeBuild?.abort()
+    disposePanelCam()
     window.removeEventListener('focus', onFocus)
   })
 
