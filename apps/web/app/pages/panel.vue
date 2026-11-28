@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  PANEL_FRAMES,
   FIDUCIAL_SIDES,
   SEPARATION_MODES,
   MAX_PANEL_COPIES,
@@ -27,6 +28,8 @@ const {
   error,
   fabricationError,
   engine,
+  frame,
+  padToMinimum,
   gap,
   railWidth,
   separation,
@@ -224,6 +227,47 @@ const showJlcExport = () => {
               {{ $t('panel.engineHint') }}
             </span>
           </label>
+          <template v-if="engine === 'kikit'">
+            <label class="grid gap-1 text-sm">
+              {{ $t('panel.frame') }}
+              <select
+                v-model="frame"
+                class="rounded-md border border-line bg-surface p-2"
+              >
+                <option
+                  v-for="mode in PANEL_FRAMES"
+                  :key="mode"
+                  :value="mode"
+                >
+                  {{ $t(`panel.frameMode.${mode}`) }}
+                </option>
+              </select>
+            </label>
+            <label
+              v-if="separation === 'vcuts' && frame !== 'none'"
+              class="flex items-start gap-2 text-sm"
+            >
+              <input
+                v-model="padToMinimum"
+                type="checkbox"
+                class="mt-1"
+              />
+              {{ $t('panel.padToMinimum') }}
+            </label>
+            <label
+              v-if="separation === 'mousebites'"
+              class="grid gap-1 text-sm"
+            >
+              {{ $t('panel.kikitTabCount') }}
+              <input
+                v-model.number="tabCount"
+                type="number"
+                min="1"
+                max="4"
+                class="rounded-md border border-line p-2"
+              />
+            </label>
+          </template>
           <label class="grid gap-1 text-sm">
             {{ $t('panel.separation') }}
             <select
@@ -245,7 +289,10 @@ const showJlcExport = () => {
               {{ $t('panel.vcutHint') }}
             </span>
           </label>
-          <label class="grid gap-1 text-sm">
+          <label
+            v-if="engine !== 'kikit' || frame !== 'none'"
+            class="grid gap-1 text-sm"
+          >
             {{ $t('panel.railWidth') }}
             <input
               v-model.number="railWidth"
@@ -285,7 +332,10 @@ const showJlcExport = () => {
             />
             <span class="text-xs text-muted">{{ $t('panel.routingRadiusHint') }}</span>
           </label>
-          <label class="grid gap-1 text-sm">
+          <label
+            v-if="engine !== 'kikit' || frame !== 'none'"
+            class="grid gap-1 text-sm"
+          >
             {{ $t('panel.fiducials') }}
             <select
               v-model="fiducialSide"
@@ -312,7 +362,7 @@ const showJlcExport = () => {
             {{ $t('panel.sameStack') }}
           </label>
           <div
-            v-if="separation === 'mousebites'"
+            v-if="engine === 'browser' && separation === 'mousebites'"
             class="space-y-3 border-t border-line pt-3"
           >
             <label class="flex items-center gap-2 text-sm font-medium">
@@ -357,11 +407,18 @@ const showJlcExport = () => {
             </template>
           </div>
           <PanelPlacements
-            v-if="(mixed || (controlledTabs && separation === 'mousebites')) && layout?.placements"
+            v-if="
+              (mixed || (engine === 'browser' && controlledTabs && separation === 'mousebites')) &&
+              layout?.placements
+            "
             :placements="layout.placements"
             :sources="sources"
             :names="designs.map((design) => design.record.name)"
-            :tab-edges="controlledTabs && separation === 'mousebites' ? tabEdges : undefined"
+            :tab-edges="
+              engine === 'browser' && controlledTabs && separation === 'mousebites'
+                ? tabEdges
+                : undefined
+            "
             @edit="setPlacement"
             @override-tabs="setTabOverride"
             @reset="adjusted = undefined"
@@ -458,6 +515,13 @@ const showJlcExport = () => {
           class="text-xs text-muted"
         >
           {{ $t('panel.generatedBy', { version: displayed.engine.version }) }}
+        </p>
+        <p
+          v-if="displayed?.orderError"
+          role="alert"
+          class="text-sm text-danger"
+        >
+          {{ $t('panel.vcutMinimum') }}
         </p>
         <PanelRevisionReview
           v-if="pending"

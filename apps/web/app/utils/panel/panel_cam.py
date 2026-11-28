@@ -684,9 +684,13 @@ def score_lines(placements, bounds, bites=None, provided=None):
     return [lines[key] for key in sorted(lines)]
 
 
-def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=None):
+def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame"):
     if side == "none":
         return []
+    if frame == "none":
+        raise ValueError("Fiducials need rails. Select rails or disable fiducials.")
+    if frame in ("railstb", "railslr") and rail < 8:
+        raise ValueError("Use rails at least 8 mm wide for centered fiducials.")
     left, top, right, bottom = outline.bounds
     # Wider rails put the marks on their centerline. A small longitudinal
     # offset makes the three-mark pattern asymmetric for camera alignment.
@@ -700,6 +704,16 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=
         center_top = (top + inner_top) / 2
         center_bottom = (bottom + inner_bottom) / 2
         points = [(center_left, center_top), (center_right, center_top + 5), (center_left, center_bottom)]
+    if frame in ("railstb", "railslr"):
+        inner_left, inner_top, inner_right, inner_bottom = inner_bounds
+        if frame == "railstb":
+            center_top, center_bottom = (top + inner_top) / 2, (bottom + inner_bottom) / 2
+            points = [(left + FIDUCIAL_INSET, center_top), (right - FIDUCIAL_INSET, center_top),
+                      (left + FIDUCIAL_INSET + 5, center_bottom)]
+        else:
+            center_left, center_right = (left + inner_left) / 2, (right + inner_right) / 2
+            points = [(center_left, top + FIDUCIAL_INSET), (center_right, top + FIDUCIAL_INSET + 5),
+                      (center_left, bottom - FIDUCIAL_INSET)]
     opening_radius = FIDUCIAL_MASK_DIAMETER / 2
     keepout = opening_radius + BITE_CLEARANCE + ARC_ERROR
     prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
@@ -708,9 +722,13 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=
     for index, (x, y) in enumerate(points):
         # Search along the rail centerline if a full-panel score would clip
         # the initial mark. Reject the export if no clear position exists.
-        offsets = range(0, int(max(right - left, bottom - top)), 2) if rail >= 8 else (0,)
+        offsets = range(0, int(max(right - left, bottom - top)), 2) if rail >= 8 or frame != "frame" else (0,)
         for offset in offsets:
             candidate = (x + offset, y) if index == 0 else (x, y + offset if index == 1 else y - offset)
+            if frame == "railstb":
+                candidate = (x + offset if index != 1 else x - offset, y)
+            elif frame == "railslr":
+                candidate = (x, y + offset if index != 2 else y - offset)
             point = Point(candidate)
             window = Point(point.x, -point.y).buffer(keepout)
             if (outline.covers(point) and outline.boundary.distance(point) >= keepout and
@@ -737,7 +755,7 @@ def kikit_request(job):
     boards = [Placement(sources[p["source"]], {**p, "name": "PCB"}).shape for p in job["placements"]]
     return {"boards": [rings(board) for board in boards], "gap": job["gap"], "rail": job["rail"],
             "separation": job.get("separation", "mousebites"), "routingRadius": job.get("routingRadius", 0),
-            "frame": "frame", "padToMinimum": True, "tabCount": 2}
+            "frame": job.get("frame", "none"), "padToMinimum": job.get("padToMinimum", False), "tabCount": 2 if job.get("separation") == "vcuts" else job.get("kikitTabCount", 2)}
 
 
 def checked_kikit_geometry(job, placements):
@@ -750,11 +768,17 @@ def checked_kikit_geometry(job, placements):
         raise ValueError("KiKit returned an invalid substrate.")
     if any(not outline.buffer(ARC_ERROR).covers(board.shape) for board in placements):
         raise ValueError("KiKit routing removes material from a source PCB.")
+    for board in placements:
+        native_voids = box(*board.shape.bounds).difference(board.shape).buffer(-ARC_ERROR)
+        if not native_voids.is_empty and outline.intersection(native_voids).area > ARC_ERROR ** 2:
+            raise ValueError("KiKit filled a native PCB cutout or corner relief.")
     bites = [Point(point) for point in geometry["bites"]]
     if any(not outline.buffer(ARC_ERROR).covers(point) or not all(board.clear(point) for board in placements) for point in bites):
         raise ValueError("A KiKit mouse bite crosses source copper or a drill. Change the layout or tab count.")
-    for first, second in combinations(bites, 2):
-        if first.distance(second) < BITE_DIAMETER + BITE_MIN_WEB - ARC_ERROR:
+    bite_index = STRtree(bites)
+    for index, point in enumerate(bites):
+        if any(other != index for other in bite_index.query(
+                point, predicate="dwithin", distance=BITE_DIAMETER + BITE_MIN_WEB - ARC_ERROR)):
             raise ValueError("KiKit mouse-bite holes leave less than 0.3 mm of material.")
     scores = score_lines(placements, outline.bounds, provided=geometry["scores"])
     return outline, bites, scores
@@ -802,7 +826,7 @@ def build_panel(job):
     x0, y0, x1, y1 = unary_union([board.shape for board in placements]).bounds
     gap = 0 if separation == "vcuts" else job["gap"]
     inner_bounds = (x0 - gap, y0 - gap, x1 + gap, y1 + gap)
-    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds)
+    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds, job.get("frame", "none") if job.get("engine") == "kikit" else "frame")
     outline_rings = rings(outline)
     aperture = CircleAperture(.05, unit=MM)
     layers[PROFILE] = GerberFile(
@@ -828,7 +852,7 @@ def build_panel(job):
             [(3.8, 0), (3.8, 1.5), (4.8, 1.5), (4.8, 0)],
             [(5.2, 0), (6.2, 0)], [(5.7, 0), (5.7, 1.5)],
         ]
-        for stroke in caption:
+        for stroke in caption if job.get("engine") != "kikit" or job.get("frame") in ("frame", "railstb") else []:
             layers[PROFILE].objects.extend(
                 Line((left + right) / 2 - 3.1 + x, -(top + .5 + y),
                      (left + right) / 2 - 3.1 + tx, -(top + .5 + ty), score_tool, unit=MM)

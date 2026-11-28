@@ -1,11 +1,13 @@
 import { buildPanel } from '~/utils/panel/panelExport'
 import {
+  type PanelFrame,
   type PanelEngine,
   layoutPanel,
   panelBounds,
   MAX_PANEL_DESIGNS,
   placedBounds,
   validPanelTabs,
+  validRailWidth,
   validRoutingRadius,
   type SeparationMode,
   type TabEdge,
@@ -62,6 +64,8 @@ export const usePanelBuilder = () => {
   const rows = ref(1)
   const columns = ref(2)
   const engine = ref<PanelEngine>('browser')
+  const frame = ref<PanelFrame>('none')
+  const padToMinimum = ref(false)
   const gap = ref(2.5)
   const railWidth = ref(5)
   const separation = ref<SeparationMode>('mousebites')
@@ -73,7 +77,7 @@ export const usePanelBuilder = () => {
   const tabCount = ref(2)
   const tabOverrides = shallowRef<Record<string, TabEdge[]>>({})
   const tabs = computed<PanelTabs | undefined>(() => {
-    if (!controlledTabs.value || separation.value === 'vcuts') return
+    if (engine.value === 'kikit' || !controlledTabs.value || separation.value === 'vcuts') return
     const edges = [...tabEdges.value]
     return optimizeTabs.value ? { mode: 'optimized', edges } : { edges, count: tabCount.value }
   })
@@ -123,26 +127,34 @@ export const usePanelBuilder = () => {
     }
     return layers.size > 1 ? t('panel.layersMismatch') : ''
   })
+  watch([engine, frame], () => {
+    if (engine.value === 'kikit' && frame.value === 'none') {
+      fiducialSide.value = 'none'
+      padToMinimum.value = false
+      if (!validRailWidth(railWidth.value)) railWidth.value = 5
+    }
+  }, { flush: 'sync' })
   const layout = computed(() => {
     if (!designs.value.length) return
     try {
       if (separation.value === 'mousebites' && !validRoutingRadius(routingRadius.value)) throw new Error(t('panel.invalidRoutingRadius'))
+      if (engine.value === 'kikit' && separation.value === 'mousebites' && (!Number.isInteger(tabCount.value) || tabCount.value < 1 || tabCount.value > 4)) throw new Error(t('panel.invalidTabCount'))
       if (tabs.value && !validPanelTabs(tabs.value)) throw new Error(t('panel.invalidTabCount'))
       if (!mixed.value && (!Number.isInteger(rows.value) || rows.value < 1))
         throw new Error(t('panel.invalidRows'))
-      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value })
+      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, frame: engine.value === 'kikit' ? frame.value : 'frame' })
       const positioned = adjusted.value ?? startingLayout
       const placements = positioned.map((placement, index) => ({
         ...placement, tabEdges: tabOverrides.value[copyKey(positioned, index)]
       }))
-      return { placements, bounds: panelBounds(sources.value, placements, gap.value, railWidth.value, separation.value) }
+      return { placements, bounds: panelBounds(sources.value, placements, gap.value, railWidth.value, separation.value, engine.value === 'kikit' ? frame.value : 'frame', engine.value === 'kikit' ? padToMinimum.value : true) }
     } catch (cause) {
       return { error: cause instanceof Error ? cause.message : String(cause) }
     }
   })
   const bounds = computed(() => displayed.value?.board.bounds ?? layout.value?.bounds)
   const canDownload = computed(() =>
-    !!preview.value && !busy.value && !pending.value && (!mixed.value || stackupConfirmed.value)
+    !!preview.value && !preview.value.orderError && !busy.value && !pending.value && (!mixed.value || stackupConfirmed.value)
   )
   const report = (cause: unknown) => {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -164,7 +176,7 @@ export const usePanelBuilder = () => {
     { flush: 'sync' }
   )
   watch(
-    [engine, designs, rows, columns, gap, railWidth, separation, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
+    [engine, frame, padToMinimum, tabCount, designs, rows, columns, gap, railWidth, separation, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
     () => {
       preview.value = undefined
       previewError.value = ''
@@ -174,7 +186,7 @@ export const usePanelBuilder = () => {
     { flush: 'sync' }
   )
 
-  watch([ready, layout, fabricationError, tabs, fiducialSide, separation, engine], ([loaded, current, problem, settings, markers], _, onCleanup) => {
+  watch([ready, layout, fabricationError, tabs, fiducialSide, separation, engine, frame, padToMinimum, tabCount], ([loaded, current, problem, settings, markers], _, onCleanup) => {
     if (!loaded || !current?.placements || problem || preview.value) {
       checking.value = false
       return
@@ -185,7 +197,7 @@ export const usePanelBuilder = () => {
       try {
         const panel = await buildPanel(
           title.value, designs.value.map(design => design.project), current.placements,
-          { engine: engine.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
+          { engine: engine.value, frame: frame.value, padToMinimum: padToMinimum.value, kikitTabCount: tabCount.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
         )
         if (!controller.signal.aborted) preview.value = panel
       } catch (cause) {
@@ -307,7 +319,7 @@ export const usePanelBuilder = () => {
         title.value,
         current.map((design) => design.project),
         placements,
-        { engine: engine.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
+        { engine: engine.value, frame: frame.value, padToMinimum: padToMinimum.value, kikitTabCount: tabCount.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
       )
     } finally {
       activeBuild = undefined
@@ -325,6 +337,8 @@ export const usePanelBuilder = () => {
       rows.value = record.rows
       columns.value = record.columns
       engine.value = record.engine ?? 'browser'
+      frame.value = record.frame ?? (record.engine === 'kikit' ? 'frame' : 'none')
+      padToMinimum.value = record.padToMinimum ?? record.engine === 'kikit'
       gap.value = record.gap
       railWidth.value = record.railWidth ?? 5
       separation.value = record.separation ?? 'mousebites'
@@ -333,7 +347,7 @@ export const usePanelBuilder = () => {
       controlledTabs.value = !!record.tabs
       tabEdges.value = record.tabs?.edges ?? ['left', 'right']
       optimizeTabs.value = record.tabs?.mode === 'optimized'
-      tabCount.value = record.tabs?.mode === 'optimized' ? 2 : (record.tabs?.count ?? 2)
+      tabCount.value = record.engine === 'kikit' ? (record.kikitTabCount ?? 2) : (record.tabs?.mode === 'optimized' ? 2 : (record.tabs?.count ?? 2))
       tabOverrides.value = Object.fromEntries(record.placements.flatMap((placement, index) =>
         placement.tabEdges ? [[copyKey(record.placements, index), placement.tabEdges]] : []
       ))
@@ -355,6 +369,8 @@ export const usePanelBuilder = () => {
     rows.value = 1
     columns.value = 2
     engine.value = 'browser'
+    frame.value = 'none'
+    padToMinimum.value = false
     gap.value = 2.5
     railWidth.value = 5
     separation.value = 'mousebites'
@@ -384,6 +400,9 @@ export const usePanelBuilder = () => {
         name: copy ? t('panel.copyTitle', { name: title.value }).slice(0, 200) : title.value,
         rows: rows.value,
         columns: columns.value,
+        frame: frame.value,
+        padToMinimum: padToMinimum.value,
+        kikitTabCount: engine.value === 'kikit' ? (separation.value === 'mousebites' ? tabCount.value : 2) : undefined,
         engine: engine.value,
         gap: gap.value,
         railWidth: railWidth.value,
@@ -488,7 +507,7 @@ export const usePanelBuilder = () => {
   }
   return {
     adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
-    fabricationError, engine, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
+    fabricationError, engine, frame, padToMinimum, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
     quantity, ready, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
     savedPanels, selected, setPlacement, setQuantity, side, sources, stackupConfirmed, title, workspace,
     controlledTabs, optimizeTabs, tabEdges, tabCount, setTabOverride,

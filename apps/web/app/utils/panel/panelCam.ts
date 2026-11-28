@@ -1,8 +1,11 @@
 import type { BoardPackage } from '../boardPackage'
-import type { PanelEngine, SeparationMode, FiducialSide, PanelPlacement, PanelTabs } from './panelLayout'
+import type { PanelFrame, PanelEngine, SeparationMode, FiducialSide, PanelPlacement, PanelTabs } from './panelLayout'
 
 export type PanelCamJob = {
   engine?: PanelEngine
+  frame?: PanelFrame
+  padToMinimum?: boolean
+  kikitTabCount?: number
   sources: { name: string; bounds: BoardPackage['bounds']; files: Record<string, string> }[]
   placements: PanelPlacement[]
   gap: number

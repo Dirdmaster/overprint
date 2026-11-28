@@ -20,6 +20,7 @@ self.onmessage = async ({ data }: MessageEvent<PanelCamJob>) => {
       const response = await fetch('/api/kikit', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geometry,
       })
+      if (response.status === 404) throw new Error('KiKit requires local Overprint with KiCad and KiKit installed.')
       const result = await response.json()
       if (!response.ok) throw new Error(result.statusMessage || 'KiKit is unavailable in this Overprint server. Run local Overprint with KiCad and KiKit installed.')
       python.globals.set('kikit_result', JSON.stringify(result))
