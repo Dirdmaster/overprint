@@ -6,7 +6,7 @@ import { runKiKit } from '../../server/utils/kikit.ts'
 const python = process.env.OVERPRINT_KIKIT_TEST_PYTHON
 
 test('KiKit milling preserves narrow native slots and rejects disconnected native profiles', { skip: !python }, async () => {
-  const script = await readFile(new URL('../../native/kikit/adapter.py', import.meta.url), 'utf8')
+  const script = await readFile(new URL('../../native/kikit/adapter.py', import.meta.url))
   const first = [
     [[0, 0], [25, 0], [25, 44], [0, 44], [0, 0]],
     [[10, 3], [14, 3], [14, 3.8], [10, 3.8], [10, 3]],

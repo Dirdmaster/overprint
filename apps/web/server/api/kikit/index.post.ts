@@ -27,7 +27,7 @@ export default defineEventHandler(async event => {
       if (bytes > MAX_KIKIT_BYTES) throw createError({ statusCode: 413, statusMessage: 'KiKit request exceeds 8 MB.' })
       chunks.push(Buffer.from(chunk))
     }
-    const script = await useStorage('assets:kikit').getItemRaw<string>('adapter.py')
+    const script = await useStorage('assets:kikit').getItemRaw<string | Uint8Array>('adapter.py')
     if (!script) throw new Error('KiKit adapter is unavailable.')
     return await runKiKit(kikitPython(useRuntimeConfig().kikitPython), script, Buffer.concat(chunks).toString('utf8'), controller.signal)
   } catch (error) {

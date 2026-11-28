@@ -25,7 +25,7 @@ export default defineNuxtConfig({
   },
   devtools: { enabled: false },
   nitro: {
-    serverAssets: [{ baseName: 'kikit', dir: fileURLToPath(new URL('./native/kikit', import.meta.url)) }],
+    serverAssets: [{ baseName: 'kikit', pattern: '*.py', dir: fileURLToPath(new URL('./native/kikit', import.meta.url)) }],
     ...(target ? { output: { dir: fileURLToPath(new URL(`./.output/${target}`, import.meta.url)) } } : {}),
     ...(target === 'cloudflare' ? {
       entry: fileURLToPath(new URL('./server/cloudflare.ts', import.meta.url)),

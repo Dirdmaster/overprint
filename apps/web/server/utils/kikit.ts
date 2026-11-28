@@ -14,11 +14,12 @@ export const kikitPython = (configured?: string) => configured || (
 )
 
 // The script is an application asset, never request-supplied code or a file path.
-export const runKiKit = (python: string, script: string, input: string | undefined, signal?: AbortSignal): Promise<unknown> => {
+export const runKiKit = (python: string, script: string | Uint8Array, input: string | undefined, signal?: AbortSignal): Promise<unknown> => {
   if (input && Buffer.byteLength(input) > MAX_KIKIT_BYTES) return Promise.reject(new Error('KiKit request exceeds 8 MB.'))
   if (signal?.aborted) return Promise.reject(new DOMException('Panel build cancelled.', 'AbortError'))
   return new Promise((resolve, reject) => {
-    const child = spawn(python, ['-c', script, ...(input === undefined ? ['--probe'] : [])], {
+    const source = typeof script === 'string' ? script : new TextDecoder().decode(script)
+    const child = spawn(python, ['-c', source, ...(input === undefined ? ['--probe'] : [])], {
       stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     })
     let output = '', bytes = 0, settled = false
