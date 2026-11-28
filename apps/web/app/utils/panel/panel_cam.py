@@ -809,6 +809,9 @@ def checked_kikit_geometry(job, placements):
     bites = [Point(point) for point in geometry["bites"]]
     if any(not outline.buffer(ARC_ERROR).covers(point) or not all(board.clear(point) for board in placements) for point in bites):
         raise ValueError("A KiKit mouse bite crosses source copper or a drill. Change the layout or tab count.")
+    if any(board.shape.distance(point) < BITE_OFFSET - 2 * ARC_ERROR
+           for point in bites for board in placements):
+        raise ValueError("KiKit mouse-bite centers must lie outside the source PCB, in the sacrificial tab.")
     bite_index = STRtree(bites)
     for index, point in enumerate(bites):
         if any(other != index for other in bite_index.query(

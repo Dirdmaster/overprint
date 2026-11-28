@@ -242,6 +242,17 @@ class PanelCamChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "1 mm cutter"):
             check_routing_access(box(0, 0, 10, 10).difference(box(3, 3, 7, 3.8)), [], "mousebites")
 
+    def test_native_mouse_bite_centers_must_be_in_the_sacrificial_tab(self):
+        native = box(0, 0, 25, 44)
+        board = Placement(({}, {}, native, []), {"name": "Board", "x": 0, "y": 0, "rotation": 0})
+        geometry = {"engine": "kikit", "version": "test", "outline": rings(box(-2, -2, 27, 46)),
+                    "bites": [[24.72, 22]], "scores": []}
+        with self.assertRaisesRegex(ValueError, "outside the source PCB"):
+            checked_kikit_geometry({"geometry": geometry}, [board])
+        geometry["bites"] = [[25.28, 22]]
+        _, bites, _ = checked_kikit_geometry({"geometry": geometry}, [board])
+        self.assertAlmostEqual(bites[0].distance(native), .28)
+
     def test_routing_check_uses_the_selected_larger_cutter(self):
         channel = LineString([(3, 3), (7, 3)]).buffer(.75, quad_segs=32)
         profile = box(0, 0, 10, 10).difference(channel)

@@ -21,6 +21,12 @@ test('installed KiKit generates compact panels and scores from saved outlines', 
   assert.equal(result.engine, 'kikit')
   assert.ok(result.version)
   assert.ok(result.bites.length > 0)
+  for (const [x, y] of result.bites) {
+    for (const left of [0, 27.5]) {
+      const distance = Math.hypot(Math.max(left - x!, 0, x! - left - 25), Math.max(-y!, 0, y! - 44))
+      assert.ok(distance >= .278, `Mouse-bite center (${x}, ${y}) must be outside the source PCB`)
+    }
+  }
   assert.equal(Math.max(...result.outline[0]!.map(p => p[0]!)), 52.5)
   assert.equal(Math.max(...result.outline[0]!.map(p => p[1]!)), 44)
   const scored = await run({ boards: [rectangle(0), rectangle(25)], gap: 2.5, frame: 'none', separation: 'vcuts' })

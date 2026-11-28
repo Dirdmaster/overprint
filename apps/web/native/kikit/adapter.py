@@ -101,7 +101,9 @@ def build(job):
         if separation == "vcuts":
             panel.makeVCuts([*cuts, *frame_cuts])
         else:
-            panel.makeMouseBites([*cuts, *frame_cuts], fromMm(.6), fromMm(.95), fromMm(.28), fromMm(0))
+            # KiKit's positive left offset points into the source PCB; negative
+            # offset puts the hole centers into the sacrificial tab instead.
+            panel.makeMouseBites([*cuts, *frame_cuts], fromMm(.6), fromMm(.95), fromMm(-.28), fromMm(0))
         if panel.errors:
             raise ValueError("KiKit rejected the layout: " + "; ".join(message for _, message in panel.errors))
         shape = affinity.scale(panel.boardSubstrate.substrates, 1e-6, 1e-6, origin=(0, 0))

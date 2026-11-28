@@ -28,7 +28,18 @@ test('real KiKit preview survives save and exports its generated mouse-bite dril
   const event = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
   const files = unzipSync(readFileSync((await (await event).path())!))
-  expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).toContain('C0000.600000')
+  const drill = strFromU8(files['Drill_NPTH_Through.DRL']!)
+  const biteTool = drill.match(/^T(\d+)C0*0\.600000$/m)![1]
+  let activeTool = ''
+  const biteX: number[] = []
+  for (const line of drill.split('%')[1]!.split('\n')) {
+    const tool = line.match(/^T(\d+)$/)
+    if (tool) activeTool = tool[1]!
+    const point = line.match(/^X(-?[\d.]+)Y(-?[\d.]+)$/)
+    if (point && activeTool === biteTool) biteX.push(Number(point[1]))
+  }
+  // Finished board edges are x=25 and x=27.5. Both rows belong in the gap.
+  expect([...new Set(biteX)].sort((a, b) => a - b)).toEqual([25.28, 27.22])
 })
 
 test('KiKit frame choices update a live preview and separate V-cut minimum padding from layout', async ({ page }) => {
