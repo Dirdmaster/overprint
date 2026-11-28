@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import patch
 
 
 def layer(*statements):
@@ -7,6 +8,37 @@ def layer(*statements):
 
 
 class PanelCamChecks(unittest.TestCase):
+    def test_repeated_previews_reuse_validated_sources_without_mutating_them(self):
+        board = json.loads(fixture_data)["board"]
+        files = deepcopy(board["fabrication"]["files"])
+        files["fabrication/F_Cu.gbr"] = "G04 source reuse regression*\n" + files["fabrication/F_Cu.gbr"]
+        job = {"sources": [{"name": "Cached board", "files": files, "bounds": board["bounds"]}],
+               "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+               "gap": 2.5, "rail": 8, "copperLayers": 2}
+        edited = deepcopy(job)
+        copper = read_gerber("source.gbr", files["fabrication/F_Cu.gbr"])
+        copper.objects.append(Flash(22.5, -35.5, CircleAperture(.5, unit=MM), unit=MM))
+        edited["sources"][0]["files"]["fabrication/F_Cu.gbr"] = write_gerber(copper)
+        with patch.object(GerberFile, "from_string", wraps=GerberFile.from_string) as parser:
+            kikit_request(job)
+            first_parses = parser.call_count
+            self.assertGreater(first_parses, 0)
+            first = build_panel(job)
+            self.assertEqual(parser.call_count, first_parses)
+            rotated = deepcopy(job)
+            rotated["placements"][0]["rotation"] = 90
+            build_panel(rotated)
+            again = build_panel(job)
+            self.assertEqual(parser.call_count, first_parses)
+            self.assertEqual(again["files"], first["files"])
+            changed = build_panel(edited)
+            self.assertGreater(parser.call_count, first_parses)
+            self.assertNotEqual(changed["files"]["fabrication/F_Cu.gbr"], first["files"]["fabrication/F_Cu.gbr"])
+            invalid = deepcopy(job)
+            invalid["sources"][0]["bounds"]["width"] += 1
+            with self.assertRaisesRegex(ValueError, "different coordinates"):
+                build_panel(invalid)
+
     def test_negative_macro_angle_keeps_clearance_candidates(self):
         gerber = read_gerber("macro.gbr", layer(
             "%AMROT*21,1,1,4,0,0,-45*%", "%ADD10ROT*%", "D10*", "X10000000Y10000000D03*"))

@@ -141,6 +141,20 @@ def read_gerber(name, raw):
 
 
 def load_source(data):
+    # Cache prepared fabrication, including artwork-driven copper/mask changes.
+    # Never key by project identity: saved revisions can change independently.
+    files = tuple(sorted(data["files"].items()))
+    bounds = tuple((key, data["bounds"][key]) for key in ("x", "y", "width", "height"))
+    return _load_source_cached(files, bounds)
+
+
+@lru_cache(maxsize=10)
+def _load_source_cached(files, bounds):
+    # Invalid sources are not cached: functools only stores successful returns.
+    return _read_source({"files": dict(files), "bounds": dict(bounds)})
+
+
+def _read_source(data):
     files = data["files"]
     layers, drills = {}, {}
     for name, raw in files.items():
