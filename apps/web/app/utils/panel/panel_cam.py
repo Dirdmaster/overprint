@@ -660,6 +660,12 @@ def route_vcut_corners(outline, placements):
     # cutter overrun confined to sacrificial strips/rails, never the source PCB.
     # Enclosed native cutouts keep their own fabrication tooling.
     boards = unary_union([set_precision(Polygon(p.shape.exterior), RESOLUTION) for p in placements])
+    # Full-tab construction can leave sub-micron seams where KiKit joins stock.
+    # A scored panel is one continuous sheet, except for original PCB voids and
+    # the corner pockets routed below. Rebuild that sheet from the native frame
+    # bounds, retaining every source slot, hole and external corner relief.
+    native_voids = unary_union([box(*p.shape.bounds).difference(p.shape) for p in placements])
+    outline = box(*outline.bounds).difference(native_voids, grid_size=RESOLUTION)
     reliefs = unary_union([box(*p.shape.bounds).difference(Polygon(p.shape.exterior)) for p in placements])
     if reliefs.is_empty:
         return outline
@@ -691,7 +697,14 @@ def check_routing_access(outline, placements, separation, tool_radius=.5):
     reachable = set_precision(set_precision(material, 0).buffer(radius, quad_segs=32).buffer(-radius, quad_segs=32), RESOLUTION)
     native_cutouts = unary_union([Polygon(ring) for p in placements for ring in p.shape.interiors])
     inaccessible = reachable.difference(material).difference(native_cutouts)
-    if not set_precision(inaccessible, 0).buffer(-.02).is_empty:
+    # A long, hairline-wide hole has no cutter center at all, yet can disappear
+    # under the depth tolerance below. Check complete panel openings separately.
+    native_tooling = set_precision(native_cutouts, 0).buffer(ARC_ERROR)
+    empty_tool_path = any(
+        opening.difference(native_tooling).area > ARC_ERROR ** 2 and
+        set_precision(opening, 0).buffer(-radius + ARC_ERROR).is_empty
+        for opening in (Polygon(ring) for ring in material.interiors))
+    if empty_tool_path or not set_precision(inaccessible, 0).buffer(-.02).is_empty:
         advice = "Separate scored edges with at least 2 mm sacrificial strips, or increase their spacing." if separation == "vcuts" else "Increase route spacing or revise the source cutout; its outline has been preserved."
         raise ValueError(f"A {tool_radius * 2:g} mm cutter cannot reach a panel pocket or inside corner. " + advice)
 

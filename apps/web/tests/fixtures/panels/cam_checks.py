@@ -226,6 +226,21 @@ class PanelCamChecks(unittest.TestCase):
                     exported = read_gerber(PROFILE, result["files"][PROFILE])
                     self.assertTrue(any(isinstance(obj, Line) for obj in exported.objects))
 
+    def test_native_vcut_construction_seams_do_not_become_milling_slots(self):
+        native = set_precision(box(2, 2, 23, 42).buffer(2, quad_segs=18), RESOLUTION)
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": "Rounded", "x": x, "y": 0, "rotation": 0}) for x in (0, 27)]
+        profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+        seam = box(0, -2.001, 52, -2)
+        native_profile = profile.difference(seam)
+        with self.assertRaisesRegex(ValueError, "1 mm cutter"):
+            check_routing_access(native_profile, boards, "vcuts")
+        routed = route_vcut_corners(native_profile, boards)
+        self.assertTrue(routed.covers(seam), "KiKit construction seams must remain solid scored stock")
+        for board in boards:
+            self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
+        check_routing_access(routed, boards, "vcuts")
+
     def test_hybrid_vcuts_clear_four_way_corner_waste_without_detaching_boards(self):
         native = set_precision(box(2, 2, 23, 42).buffer(2, quad_segs=18), RESOLUTION)
         source = ({}, {}, native, [])
