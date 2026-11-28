@@ -44,7 +44,10 @@
         "^build"
       ],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": [
+        "NUXT_KIKIT_PYTHON"
+      ]
     },
     "typecheck": {
       "cache": false
@@ -58,11 +61,15 @@
         "CI",
         "KICAD_PYTHON",
         "OVERPRINT_TEST_URL",
-        "OVERPRINT_TEST_PORT"
+        "OVERPRINT_TEST_PORT",
+        "OVERPRINT_KIKIT_TEST_PYTHON"
       ]
     },
     "test:server": {
-      "cache": false
+      "cache": false,
+      "passThroughEnv": [
+        "OVERPRINT_KIKIT_TEST_PYTHON"
+      ]
     },
     "test:cloudflare": {
       "dependsOn": [
