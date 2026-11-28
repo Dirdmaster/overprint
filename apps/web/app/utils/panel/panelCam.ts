@@ -1,7 +1,8 @@
 import type { BoardPackage } from '../boardPackage'
-import type { SeparationMode, FiducialSide, PanelPlacement, PanelTabs } from './panelLayout'
+import type { PanelEngine, SeparationMode, FiducialSide, PanelPlacement, PanelTabs } from './panelLayout'
 
 export type PanelCamJob = {
+  engine?: PanelEngine
   sources: { name: string; bounds: BoardPackage['bounds']; files: Record<string, string> }[]
   placements: PanelPlacement[]
   gap: number
@@ -21,6 +22,7 @@ export type PanelFiducials = {
   maskDiameter: number
 }
 export type PanelCamResult = {
+  engine?: { name: string; version: string }
   outline: PanelRings
   localOutlines: PanelRings[]
   boardOutlines: PanelRings[]

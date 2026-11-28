@@ -1,5 +1,6 @@
 import { buildPanel } from '~/utils/panel/panelExport'
 import {
+  type PanelEngine,
   layoutPanel,
   panelBounds,
   MAX_PANEL_DESIGNS,
@@ -60,6 +61,7 @@ export const usePanelBuilder = () => {
   )
   const rows = ref(1)
   const columns = ref(2)
+  const engine = ref<PanelEngine>('browser')
   const gap = ref(2.5)
   const railWidth = ref(5)
   const separation = ref<SeparationMode>('mousebites')
@@ -162,7 +164,7 @@ export const usePanelBuilder = () => {
     { flush: 'sync' }
   )
   watch(
-    [designs, rows, columns, gap, railWidth, separation, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
+    [engine, designs, rows, columns, gap, railWidth, separation, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
     () => {
       preview.value = undefined
       previewError.value = ''
@@ -172,7 +174,7 @@ export const usePanelBuilder = () => {
     { flush: 'sync' }
   )
 
-  watch([ready, layout, fabricationError, tabs, fiducialSide, separation], ([loaded, current, problem, settings, markers], _, onCleanup) => {
+  watch([ready, layout, fabricationError, tabs, fiducialSide, separation, engine], ([loaded, current, problem, settings, markers], _, onCleanup) => {
     if (!loaded || !current?.placements || problem || preview.value) {
       checking.value = false
       return
@@ -183,7 +185,7 @@ export const usePanelBuilder = () => {
       try {
         const panel = await buildPanel(
           title.value, designs.value.map(design => design.project), current.placements,
-          { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
+          { engine: engine.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
         )
         if (!controller.signal.aborted) preview.value = panel
       } catch (cause) {
@@ -305,7 +307,7 @@ export const usePanelBuilder = () => {
         title.value,
         current.map((design) => design.project),
         placements,
-        { gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
+        { engine: engine.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
       )
     } finally {
       activeBuild = undefined
@@ -322,6 +324,7 @@ export const usePanelBuilder = () => {
       designs.value = pinned
       rows.value = record.rows
       columns.value = record.columns
+      engine.value = record.engine ?? 'browser'
       gap.value = record.gap
       railWidth.value = record.railWidth ?? 5
       separation.value = record.separation ?? 'mousebites'
@@ -351,6 +354,7 @@ export const usePanelBuilder = () => {
     designs.value = []
     rows.value = 1
     columns.value = 2
+    engine.value = 'browser'
     gap.value = 2.5
     railWidth.value = 5
     separation.value = 'mousebites'
@@ -380,6 +384,7 @@ export const usePanelBuilder = () => {
         name: copy ? t('panel.copyTitle', { name: title.value }).slice(0, 200) : title.value,
         rows: rows.value,
         columns: columns.value,
+        engine: engine.value,
         gap: gap.value,
         railWidth: railWidth.value,
         separation: separation.value,
@@ -483,7 +488,7 @@ export const usePanelBuilder = () => {
   }
   return {
     adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
-    fabricationError, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
+    fabricationError, engine, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
     quantity, ready, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
     savedPanels, selected, setPlacement, setQuantity, side, sources, stackupConfirmed, title, workspace,
     controlledTabs, optimizeTabs, tabEdges, tabCount, setTabOverride,

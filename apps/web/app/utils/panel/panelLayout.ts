@@ -1,5 +1,7 @@
 import type { BoardPackage } from '../boardPackage'
 
+export const PANEL_ENGINES = ['browser', 'kikit'] as const
+export type PanelEngine = (typeof PANEL_ENGINES)[number]
 export const PANEL_RAIL = 5
 export const validRailWidth = (width: number) => Number.isFinite(width) && width >= 5 && width <= 20
 export const MAX_ROUTING_RADIUS = 1

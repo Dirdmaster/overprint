@@ -644,7 +644,7 @@ def write_gerber(layer):
     return layer.write_to_bytes(SETTINGS).decode().replace("\nG75\n", "\nG75*\n", 1) + "\n"
 
 
-def score_lines(placements, bounds, bites=None):
+def score_lines(placements, bounds, bites=None, provided=None):
     left, top, right, bottom = bounds
     lines = {}
     for board in placements:
@@ -653,6 +653,18 @@ def score_lines(placements, bounds, bites=None):
             value = round(value, 6)
             lines[(axis, value)] = LineString(
                 [(value, top), (value, bottom)] if axis == 0 else [(left, value), (right, value)])
+    if provided is not None:
+        lines = {}
+        for points in provided:
+            line = LineString(points)
+            (x0, y0), (x1, y1) = list(line.coords)
+            if abs(x0 - x1) < ARC_ERROR and abs(y0 - top) < ARC_ERROR and abs(y1 - bottom) < ARC_ERROR:
+                axis, value = 0, round(x0, 6)
+            elif abs(y0 - y1) < ARC_ERROR and abs(x0 - left) < ARC_ERROR and abs(x1 - right) < ARC_ERROR:
+                axis, value = 1, round(y0, 6)
+            else:
+                raise ValueError("KiKit scores must span the whole panel in a straight line.")
+            lines[(axis, value)] = line
     for axis in (0, 1):
         positions = sorted(value for side, value in lines if side == axis)
         if any(b - a < 2 - ARC_ERROR for a, b in pairwise(positions)):
@@ -720,6 +732,34 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=
     return points
 
 
+def kikit_request(job):
+    sources = [load_source(data) for data in job["sources"]]
+    boards = [Placement(sources[p["source"]], {**p, "name": "PCB"}).shape for p in job["placements"]]
+    return {"boards": [rings(board) for board in boards], "gap": job["gap"], "rail": job["rail"],
+            "separation": job.get("separation", "mousebites"), "routingRadius": job.get("routingRadius", 0),
+            "frame": "frame", "padToMinimum": True, "tabCount": 2}
+
+
+def checked_kikit_geometry(job, placements):
+    geometry = job["geometry"]
+    if geometry.get("engine") != "kikit" or not geometry.get("version"):
+        raise ValueError("KiKit engine metadata is missing.")
+    paths = geometry["outline"]
+    outline = Polygon(paths[0], paths[1:])
+    if outline.is_empty or not outline.is_valid:
+        raise ValueError("KiKit returned an invalid substrate.")
+    if any(not outline.buffer(ARC_ERROR).covers(board.shape) for board in placements):
+        raise ValueError("KiKit routing removes material from a source PCB.")
+    bites = [Point(point) for point in geometry["bites"]]
+    if any(not outline.buffer(ARC_ERROR).covers(point) or not all(board.clear(point) for board in placements) for point in bites):
+        raise ValueError("A KiKit mouse bite crosses source copper or a drill. Change the layout or tab count.")
+    for first, second in combinations(bites, 2):
+        if first.distance(second) < BITE_DIAMETER + BITE_MIN_WEB - ARC_ERROR:
+            raise ValueError("KiKit mouse-bite holes leave less than 0.3 mm of material.")
+    scores = score_lines(placements, outline.bounds, provided=geometry["scores"])
+    return outline, bites, scores
+
+
 def build_panel(job):
     sources = []
     for data in job["sources"]:
@@ -731,12 +771,15 @@ def build_panel(job):
         Placement(sources[p["source"]], {**p, "name": f'{job["sources"][p["source"]]["name"]} (copy {i + 1})'})
         for i, p in enumerate(job["placements"])]
     separation = job.get("separation", "mousebites")
-    outline, bites = make_profile(placements, job["gap"], job["rail"], job.get("tabs"), separation)
-    scores = score_lines(placements, outline.bounds, bites) if separation == "vcuts" else []
+    if job.get("engine") == "kikit":
+        outline, bites, scores = checked_kikit_geometry(job, placements)
+    else:
+        outline, bites = make_profile(placements, job["gap"], job["rail"], job.get("tabs"), separation)
+        scores = score_lines(placements, outline.bounds, bites) if separation == "vcuts" else []
     if scores:
         bites = []
     routing_radius = job.get("routingRadius", 0)
-    if routing_radius and separation != "vcuts":
+    if routing_radius and separation != "vcuts" and job.get("engine") != "kikit":
         outline = round_routing_corners(outline, placements, routing_radius)
     layers, drills = {}, {}
     for index, placement in enumerate(placements):
@@ -802,6 +845,7 @@ def build_panel(job):
         files[f"fabrication/drill-{index}.drl"] = (
             f"; #@! {role}\n" + drill.write_to_bytes(SETTINGS).decode() + "\n")
     return {
+        "engine": {"name": "kikit", "version": job["geometry"]["version"]} if job.get("engine") == "kikit" else None,
         "outline": outline_rings,
         "biteDiameter": BITE_DIAMETER,
         "fiducials": {"points": fiducials, "side": fiducial_side,

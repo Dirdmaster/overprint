@@ -1,6 +1,6 @@
 import { parseProject, type Composition } from '../project'
 import { openWorkspaceDatabase, type WorkspaceProjectRecord } from '../workspaceStore'
-import { SEPARATION_MODES, FIDUCIAL_SIDES, layoutPanel, MAX_PANEL_COPIES, MAX_PANEL_DESIGNS, ROTATIONS, validPanelTabs, validRoutingRadius, validRailWidth, validTabEdges, type SeparationMode, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
+import { PANEL_ENGINES, type PanelEngine, SEPARATION_MODES, FIDUCIAL_SIDES, layoutPanel, MAX_PANEL_COPIES, MAX_PANEL_DESIGNS, ROTATIONS, validPanelTabs, validRoutingRadius, validRailWidth, validTabEdges, type SeparationMode, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
 
 export const MAX_SAVED_PANELS = 100
 const MAX_PANEL_BYTES = 80_000_000
@@ -16,6 +16,7 @@ export type PanelRecord = {
   rows: number
   columns: number
   gap: number
+  engine?: PanelEngine
   railWidth?: number
   separation?: SeparationMode
   routingRadius?: number
@@ -40,6 +41,7 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
   if (!panel || panel.version !== 1 || !identifier(panel.id) || !identifier(panel.name) ||
       !positiveInteger(panel.revision) || !Number.isSafeInteger(panel.updatedAt) || panel.updatedAt < 0 ||
       !positiveInteger(panel.rows) || panel.rows > MAX_PANEL_COPIES || typeof panel.stackupConfirmed !== 'boolean' ||
+      (panel.engine !== undefined && !PANEL_ENGINES.includes(panel.engine)) ||
       (panel.separation !== undefined && !SEPARATION_MODES.includes(panel.separation)) ||
       (panel.railWidth !== undefined && !validRailWidth(panel.railWidth)) ||
       (panel.routingRadius !== undefined && !validRoutingRadius(panel.routingRadius)) ||
@@ -81,6 +83,7 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
     : { count: tabs.count, edges: [...tabs.edges] })
   return { designs, record: {
     version: 1, id, name, revision, updatedAt, rows, columns, gap, stackupConfirmed,
+    ...(panel.engine ? { engine: panel.engine } : {}),
     ...(panel.separation ? { separation: panel.separation } : {}),
     ...(panel.railWidth !== undefined ? { railWidth: panel.railWidth } : {}),
     ...(panel.routingRadius ? { routingRadius: panel.routingRadius } : {}),

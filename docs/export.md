@@ -48,3 +48,11 @@ Browser storage quotas vary. Download a `.overprint` file to keep a backup.
 - Live Paint supports closed native regions, filled SVG shapes and compound-path cutouts. It does not subdivide intersecting paths, paint clipped/masked SVGs, or flood-fill raster images. See [Live Paint](live-paint.md).
 - Assembled preview requires WebGL. Model failures leave the 2D editor available.
 - Native plugin testing has focused on macOS with KiCad 10. Windows and Linux still need testing.
+
+### Local KiKit adapter
+
+Choose **KiKit (local)** under **Panel generator** to build the substrate, tabs and cuts with the installed KiKit library. Overprint reads the native fabrication outlines already pinned in each saved project and sends only their placed geometry to its local server. Original KiCad PCB files are not needed. The same returned geometry drives the live preview, drill output and outline Gerbers; artwork remains in Overprint's existing full-color pipeline.
+
+This requires the local standalone/dev server and a Python interpreter that can import both `pcbnew` and `kikit`. On macOS, Overprint detects KiCad's bundled Python. Set `NUXT_KIKIT_PYTHON` before starting Overprint to choose another environment. The native adapter is unavailable on the Cloudflare-hosted app; selecting it there reports an error rather than substituting a different generator. Native jobs have request/output limits, a 30-second timeout and cancellation. No files are sent to KiKit's maintainers or another service.
+
+Run real-engine integration checks with `OVERPRINT_KIKIT_TEST_PYTHON` set to that interpreter. Ordinary CI runs the browser engine and transport checks without requiring a system KiCad installation.

@@ -26,6 +26,7 @@ const {
   exportSource,
   error,
   fabricationError,
+  engine,
   gap,
   railWidth,
   separation,
@@ -207,6 +208,22 @@ const showJlcExport = () => {
               />
             </label>
           </div>
+          <label class="grid gap-1 text-sm">
+            {{ $t('panel.engine') }}
+            <select
+              v-model="engine"
+              class="rounded-md border border-line bg-surface p-2"
+            >
+              <option value="kikit">{{ $t('panel.engineKiKit') }}</option>
+              <option value="browser">{{ $t('panel.engineBrowser') }}</option>
+            </select>
+            <span
+              v-if="engine === 'kikit'"
+              class="text-xs text-muted"
+            >
+              {{ $t('panel.engineHint') }}
+            </span>
+          </label>
           <label class="grid gap-1 text-sm">
             {{ $t('panel.separation') }}
             <select
@@ -436,6 +453,12 @@ const showJlcExport = () => {
             <template v-if="mixed">· {{ $t('panel.designCount', designs.length) }}</template>
           </p>
         </div>
+        <p
+          v-if="displayed?.engine"
+          class="text-xs text-muted"
+        >
+          {{ $t('panel.generatedBy', { version: displayed.engine.version }) }}
+        </p>
         <PanelRevisionReview
           v-if="pending"
           v-model="refreshConfirmed"
