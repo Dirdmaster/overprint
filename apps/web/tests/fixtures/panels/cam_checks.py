@@ -199,6 +199,33 @@ class PanelCamChecks(unittest.TestCase):
         self.assertEqual(len(scores.objects), 4)
         self.assertEqual(result["localOutlines"][0], rings(straight_source[2]))
 
+    def test_hybrid_vcuts_preserve_rounded_boards_with_two_mm_sacrificial_strips(self):
+        native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
+        source = ({}, {}, native, [])
+        job = {"sources": [{"name": "Rounded board"}],
+               "placements": [{"source": 0, "x": x, "y": 0, "rotation": 0} for x in (0, 27)],
+               "gap": 2, "rail": 5, "copperLayers": 2, "separation": "vcuts"}
+        with patch.dict(globals(), {"load_source": lambda _: source}):
+            for engine in ("browser", "kikit"):
+                with self.subTest(engine=engine):
+                    job["engine"] = engine
+                    boards = [Placement(source, {**p, "name": "Rounded"}) for p in job["placements"]]
+                    profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+                    job["geometry"] = {"engine": "kikit", "version": "test", "outline": rings(profile),
+                                       "bites": [], "scores": [list(line.coords) for line in score_lines(boards, profile.bounds)]}
+                    result = build_panel(job)
+                    routed = Polygon(result["outline"][0], result["outline"][1:])
+                    self.assertEqual(result["bites"], [])
+                    self.assertEqual(len(result["scores"]), 6)
+                    for board in boards:
+                        self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
+                        self.assertLess(routed.intersection(box(*board.shape.bounds)).symmetric_difference(board.shape).area, ARC_ERROR)
+                    check_routing_access(routed, boards, "vcuts")
+                    # Corner routes overrun into sacrificial stock instead of leaving sharp tips.
+                    self.assertGreater(profile.difference(routed).area, .1)
+                    exported = read_gerber(PROFILE, result["files"][PROFILE])
+                    self.assertTrue(any(isinstance(obj, Line) for obj in exported.objects))
+
     def test_export_rejects_unreachable_rounded_vcut_pockets_for_both_engines(self):
         native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
         source = ({}, {}, native, [])
@@ -213,7 +240,7 @@ class PanelCamChecks(unittest.TestCase):
                     profile, _ = make_profile(boards, 2.5, 5, None, "vcuts")
                     job["geometry"] = {"engine": "kikit", "version": "test", "outline": rings(profile),
                                        "bites": [], "scores": [list(line.coords) for line in score_lines(boards, profile.bounds)]}
-                    with self.assertRaisesRegex(ValueError, "1 mm cutter.*routed gaps"):
+                    with self.assertRaisesRegex(ValueError, "1 mm cutter.*sacrificial strips"):
                         build_panel(job)
 
     def test_export_rounds_default_routes_and_preserves_separately_tooled_source_slots(self):

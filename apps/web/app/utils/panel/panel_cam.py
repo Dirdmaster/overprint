@@ -655,18 +655,36 @@ def round_routing_corners(outline, placements, radius):
     return set_precision(result.difference(native_voids), RESOLUTION)
 
 
+def route_vcut_corners(outline, placements):
+    # V-scoring separates straight edges. Convex corners are CNC-routed, with
+    # cutter overrun confined to sacrificial strips/rails, never the source PCB.
+    # Enclosed native cutouts keep their own fabrication tooling.
+    boards = unary_union([Polygon(p.shape.exterior) for p in placements])
+    reliefs = unary_union([box(*p.shape.bounds).difference(Polygon(p.shape.exterior)) for p in placements])
+    if reliefs.is_empty:
+        return outline
+    radius = .5
+    centers = set_precision(reliefs, 0).buffer(radius, quad_segs=32).difference(
+        set_precision(boards, 0).buffer(radius, quad_segs=32))
+    swept = set_precision(centers.buffer(radius, quad_segs=32), RESOLUTION).difference(boards)
+    routed = set_precision(outline.difference(swept), RESOLUTION)
+    if routed.geom_type != "Polygon" or not routed.is_valid:
+        raise ValueError("Corner routing splits the scored panel. Increase sacrificial strip spacing or add rails.")
+    return routed
+
+
 def check_routing_access(outline, placements, separation, tool_radius=.5):
     # Model the selected tool (at least 1 mm diameter), with 0.02 mm tolerance.
     # Closing the material finds voids a round cutter cannot sweep. This checks
     # both open notches and panel channels. Native enclosed cutouts already
     # exist in the source fabrication and may use separate, smaller tooling.
     radius = tool_radius - RESOLUTION
-    material = set_precision(outline, RESOLUTION)
+    material = set_precision(outline.simplify(.0001, preserve_topology=True), RESOLUTION)
     reachable = set_precision(set_precision(material, 0).buffer(radius, quad_segs=32).buffer(-radius, quad_segs=32), RESOLUTION)
     native_cutouts = unary_union([Polygon(ring) for p in placements for ring in p.shape.interiors])
     inaccessible = reachable.difference(material).difference(native_cutouts)
     if not set_precision(inaccessible, 0).buffer(-.02).is_empty:
-        advice = "Use routed gaps and mouse-bite tabs instead of zero-gap V-cuts." if separation == "vcuts" else "Increase route spacing or revise the source cutout; its outline has been preserved."
+        advice = "Separate scored edges with at least 2 mm sacrificial strips, or increase their spacing." if separation == "vcuts" else "Increase route spacing or revise the source cutout; its outline has been preserved."
         raise ValueError(f"A {tool_radius * 2:g} mm cutter cannot reach a panel pocket or inside corner. " + advice)
 
 
@@ -837,6 +855,8 @@ def build_panel(job):
     else:
         outline, bites = make_profile(placements, job["gap"], job["rail"], job.get("tabs"), separation)
         scores = score_lines(placements, outline.bounds, bites) if separation == "vcuts" else []
+    if separation == "vcuts":
+        outline = route_vcut_corners(outline, placements)
     if scores:
         bites = []
     routing_radius = max(.5, job.get("routingRadius", 0))
