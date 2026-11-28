@@ -1,6 +1,11 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
+export const isLocalKiKitRequest = (url: URL, peer: string | undefined, origin: string | null = null, localDevProxy = false) =>
+  ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
+  (['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer ?? '') || (localDevProxy && peer === undefined)) &&
+  (!origin || origin === url.origin)
+
 export const MAX_KIKIT_BYTES = 8_000_000
 export const kikitPython = (configured?: string) => configured || (
   process.platform === 'darwin' && existsSync('/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3')

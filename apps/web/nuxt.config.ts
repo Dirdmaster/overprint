@@ -34,6 +34,7 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     kikitPython: '',
+    kikitLocalDev: !target && process.env.OVERPRINT_LOCAL_DEV === '1',
     googleFontsApiKey: '',
     public: {
       sourceDownload: existsSync(new URL('./public/downloads/overprint-source.zip', import.meta.url)),

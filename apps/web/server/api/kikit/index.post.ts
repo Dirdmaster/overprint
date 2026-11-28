@@ -1,17 +1,22 @@
-import { MAX_KIKIT_BYTES, kikitPython, runKiKit } from '../../utils/kikit'
+import { MAX_KIKIT_BYTES, isLocalKiKitRequest, kikitPython, runKiKit } from '../../utils/kikit'
 
 let active = 0
 export default defineEventHandler(async event => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const url = getRequestURL(event)
   // Native jobs are local-only and same-origin, even if the Node app is exposed.
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
-      (event.headers.get('origin') && event.headers.get('origin') !== url.origin)) {
+  if (!isLocalKiKitRequest(url, event.node.req.socket.remoteAddress, event.headers.get('origin'), import.meta.dev && useRuntimeConfig().kikitLocalDev)) {
     throw createError({ statusCode: 403, statusMessage: 'KiKit jobs require local Overprint.' })
   }
   if (active >= 2) throw createError({ statusCode: 429, statusMessage: 'KiKit is busy. Try again shortly.' })
   const controller = new AbortController()
   const cancel = () => { if (!event.node.res.writableEnded) controller.abort() }
+  let timedOut = false
+  const deadline = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+    if (!event.node.req.complete) event.node.req.destroy(new Error('KiKit request timed out.'))
+  }, 30_000)
   active++
   event.node.res.on('close', cancel)
   try {
@@ -26,9 +31,11 @@ export default defineEventHandler(async event => {
     if (!script) throw new Error('KiKit adapter is unavailable.')
     return await runKiKit(kikitPython(useRuntimeConfig().kikitPython), script, Buffer.concat(chunks).toString('utf8'), controller.signal)
   } catch (error) {
+    if (timedOut) throw createError({ statusCode: 408, statusMessage: 'KiKit request exceeded 30 seconds.' })
     if (error && typeof error === 'object' && 'statusCode' in error) throw error
     throw createError({ statusCode: 422, statusMessage: error instanceof Error ? error.message : 'KiKit could not build this panel.' })
   } finally {
+    clearTimeout(deadline)
     active--
     event.node.res.off('close', cancel)
   }

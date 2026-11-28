@@ -1,9 +1,9 @@
-import { kikitPython, runKiKit } from '../../utils/kikit'
+import { isLocalKiKitRequest, kikitPython, runKiKit } from '../../utils/kikit'
 
 let capability: Promise<object> | undefined
 export default defineEventHandler(async event => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(getRequestURL(event).hostname)) return { available: false }
+  if (!isLocalKiKitRequest(getRequestURL(event), event.node.req.socket.remoteAddress, event.headers.get('origin'), import.meta.dev && useRuntimeConfig().kikitLocalDev)) return { available: false }
   if (capability) return capability
   const script = await useStorage('assets:kikit').getItemRaw<string>('adapter.py')
   if (!script) return { available: false }

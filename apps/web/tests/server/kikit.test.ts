@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { runKiKit, MAX_KIKIT_BYTES } from '../../server/utils/kikit.ts'
+import { isLocalKiKitRequest, runKiKit, MAX_KIKIT_BYTES } from '../../server/utils/kikit.ts'
 
 const python = process.env.OVERPRINT_KIKIT_TEST_PYTHON
 const rectangle = (x: number) => [[[x, 0], [x + 25, 0], [x + 25, 44], [x, 44], [x, 0]]]
@@ -27,4 +27,15 @@ test('installed KiKit generates compact panels and scores from saved outlines', 
   assert.deepEqual(scored.scores, [[[25, 0], [25, 44]]])
   assert.deepEqual(scored.bites, [])
   await assert.rejects(run({ boards: [rectangle(0), rectangle(20)], gap: 2.5 }), /overlap/)
+})
+
+test('KiKit rejects remote peers with a forged localhost Host header', () => {
+  const url = new URL('http://127.0.0.1:4352/api/kikit')
+  assert.equal(isLocalKiKitRequest(url, '203.0.113.5'), false)
+  assert.equal(isLocalKiKitRequest(url, '203.0.113.5', null, true), false)
+  assert.equal(isLocalKiKitRequest(url, undefined), false)
+  assert.equal(isLocalKiKitRequest(url, undefined, null, true), true)
+  assert.equal(isLocalKiKitRequest(url, '127.0.0.1', 'https://untrusted.example'), false)
+  assert.equal(isLocalKiKitRequest(url, '::ffff:127.0.0.1', url.origin), true)
+  assert.equal(isLocalKiKitRequest(new URL('https://overprint.ink/api/kikit'), '127.0.0.1'), false)
 })
