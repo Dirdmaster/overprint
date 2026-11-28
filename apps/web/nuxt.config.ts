@@ -34,6 +34,7 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     kikitPython: '',
+    kikitTrustedOrigin: '',
     kikitLocalDev: !target && process.env.OVERPRINT_LOCAL_DEV === '1',
     googleFontsApiKey: '',
     public: {

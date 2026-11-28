@@ -1,10 +1,16 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
-export const isLocalKiKitRequest = (url: URL, peer: string | undefined, origin: string | null = null, localDevProxy = false) =>
-  ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
-  (['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer ?? '') || (localDevProxy && peer === undefined)) &&
-  (!origin || origin === url.origin)
+export const isLocalKiKitRequest = (url: URL, peer: string | undefined, origin: string | null = null, localDevProxy = false, trustedOrigin = '') => {
+  let trusted: URL | undefined
+  try {
+    const candidate = new URL(trustedOrigin)
+    if (candidate.protocol === 'https:' && !candidate.username && !candidate.password) trusted = candidate
+  } catch { /* Unconfigured previews remain loopback-only. */ }
+  return (['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.host === trusted?.host) &&
+    (['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer ?? '') || (localDevProxy && peer === undefined)) &&
+    (!origin || origin === url.origin || origin === trusted?.origin)
+}
 
 export const MAX_KIKIT_BYTES = 8_000_000
 export const kikitPython = (configured?: string) => configured || (

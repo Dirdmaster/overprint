@@ -46,7 +46,8 @@
       "cache": false,
       "persistent": true,
       "passThroughEnv": [
-        "NUXT_KIKIT_PYTHON"
+        "NUXT_KIKIT_PYTHON",
+        "NUXT_KIKIT_TRUSTED_ORIGIN"
       ]
     },
     "typecheck": {

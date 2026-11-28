@@ -39,3 +39,12 @@ test('KiKit rejects remote peers with a forged localhost Host header', () => {
   assert.equal(isLocalKiKitRequest(url, '::ffff:127.0.0.1', url.origin), true)
   assert.equal(isLocalKiKitRequest(new URL('https://overprint.ink/api/kikit'), '127.0.0.1'), false)
 })
+
+test('KiKit accepts an explicitly configured HTTPS preview only through a local proxy', () => {
+  const url = new URL('https://preview.example.test:8446/api/kikit')
+  const trusted = url.origin
+  assert.equal(isLocalKiKitRequest(url, '127.0.0.1', trusted, false, trusted), true)
+  assert.equal(isLocalKiKitRequest(url, '203.0.113.5', trusted, false, trusted), false)
+  assert.equal(isLocalKiKitRequest(url, '127.0.0.1', 'https://attacker.example', false, trusted), false)
+  assert.equal(isLocalKiKitRequest(url, '127.0.0.1', trusted), false)
+})

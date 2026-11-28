@@ -62,3 +62,9 @@ KiKit offers **None**, **Top and bottom rails**, **Left and right rails**, or **
 Minimum-size padding is optional for KiKit panels. A smaller V-cut layout remains visible, but Download/Send stay disabled until both dimensions reach JLCPCB's 70 mm minimum. Two rails can enlarge only their own axis; use more copies or a full frame if the other dimension also needs padding. Mouse-bite panels do not need that V-cut minimum. Centered fiducials on two-rail panels require rails at least 8 mm wide. Framing and engine choices survive save, reopen and workspace backups.
 
 The native adapter has been exercised with KiKit 1.7.2 and KiCad 10. Hosted-browser use through a local KiCad plugin bridge is not implemented; native generation currently requires local Overprint. Existing panels keep the browser generator unless KiKit is explicitly selected.
+
+### Testing from another computer
+
+Use HTTPS for a network preview. Plain HTTP on a LAN IP is not a secure browser context, so browser UUID and encryption APIs are unavailable. Merely exposing the dev port does not make project editing and color export work remotely.
+
+A trusted HTTPS proxy can forward to the standalone server on loopback. Set `NUXT_KIKIT_TRUSTED_ORIGIN` to the exact HTTPS origin before starting that server. KiKit still requires a loopback peer and rejects other browser origins or direct remote requests, even when the caller spoofs the configured hostname. This setting does not expose KiKit on the hosted Cloudflare app. Keep the backend loopback-bound when using a private preview proxy.

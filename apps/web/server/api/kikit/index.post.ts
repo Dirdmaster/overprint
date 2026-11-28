@@ -5,7 +5,7 @@ export default defineEventHandler(async event => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const url = getRequestURL(event)
   // Native jobs are local-only and same-origin, even if the Node app is exposed.
-  if (!isLocalKiKitRequest(url, event.node.req.socket.remoteAddress, event.headers.get('origin'), import.meta.dev && useRuntimeConfig().kikitLocalDev)) {
+  if (!isLocalKiKitRequest(url, event.node.req.socket.remoteAddress, event.headers.get('origin'), import.meta.dev && useRuntimeConfig().kikitLocalDev, useRuntimeConfig().kikitTrustedOrigin)) {
     throw createError({ statusCode: 403, statusMessage: 'KiKit jobs require local Overprint.' })
   }
   if (active >= 2) throw createError({ statusCode: 429, statusMessage: 'KiKit is busy. Try again shortly.' })
