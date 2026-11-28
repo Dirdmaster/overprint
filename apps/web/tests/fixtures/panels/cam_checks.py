@@ -189,7 +189,7 @@ class PanelCamChecks(unittest.TestCase):
         self.assertEqual(len(result["scores"]), 4)
         inner = load_source({"files": board["fabrication"]["files"], "bounds": board["bounds"]})[2].bounds
         self.assertEqual(result["fiducials"]["points"][0], (
-            (left + inner[0]) / 2, (top + inner[1]) / 2,
+            (left + inner[0] - 2) / 2, (top + inner[1] - 2) / 2,
         ))
         for start, end in result["scores"]:
             self.assertTrue((start[1] == top and end[1] == bottom) or
@@ -225,6 +225,20 @@ class PanelCamChecks(unittest.TestCase):
                     self.assertGreater(profile.difference(routed).area, .1)
                     exported = read_gerber(PROFILE, result["files"][PROFILE])
                     self.assertTrue(any(isinstance(obj, Line) for obj in exported.objects))
+
+    def test_hybrid_vcuts_clear_four_way_corner_waste_without_detaching_boards(self):
+        native = set_precision(box(2, 2, 23, 42).buffer(2, quad_segs=18), RESOLUTION)
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": "Rounded", "x": x, "y": y, "rotation": 0})
+                  for y in (0, 46) for x in (0, 27, 54)]
+        profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+        routed = route_vcut_corners(profile, boards)
+        self.assertEqual(routed.geom_type, "Polygon")
+        for board in boards:
+            self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
+        check_routing_access(routed, boards, "vcuts")
+        self.assertFalse(routed.covers(Point(26, 45)))
+        self.assertFalse(routed.covers(Point(53, 45)))
 
     def test_export_rejects_unreachable_rounded_vcut_pockets_for_both_engines(self):
         native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)

@@ -5,6 +5,7 @@ export type PanelFrame = (typeof PANEL_FRAMES)[number]
 export const PANEL_ENGINES = ['browser', 'kikit'] as const
 export type PanelEngine = (typeof PANEL_ENGINES)[number]
 export const PANEL_RAIL = 5
+export const VCUT_STRIP_WIDTH = 2
 export const validRailWidth = (width: number) => Number.isFinite(width) && width >= 5 && width <= 20
 export const MAX_ROUTING_RADIUS = 1
 export const validRoutingRadius = (radius: number) =>
@@ -37,14 +38,14 @@ export const layoutPanel = (sources: PanelSourceLayout[], { columns, gap, railWi
   if (!Number.isInteger(columns) || columns < 1 || columns > MAX_PANEL_COPIES) {
     throw new Error('Choose between 1 and 36 columns.')
   }
-  if (separation === 'vcuts') gap = 0
+  if (separation === 'vcuts') gap = VCUT_STRIP_WIDTH
   if (separation !== 'vcuts' && (!Number.isFinite(gap) || gap < 2 || gap > 5)) throw new Error('Choose a routing gap between 2 and 5 mm.')
   const quantity = sources.reduce((sum, source) => sum + source.quantity, 0)
   if (quantity < 1 || quantity > MAX_PANEL_COPIES || sources.some(s => !Number.isInteger(s.quantity) || s.quantity < 1)) {
     throw new Error('Use between 1 and 36 total copies.')
   }
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
-  const margin = railWidth + (separation === 'vcuts' ? 0 : gap)
+  const margin = railWidth + (separation === 'vcuts' ? VCUT_STRIP_WIDTH : gap)
   const marginX = frame === 'frame' || frame === 'railslr' ? margin : 0
   const marginY = frame === 'frame' || frame === 'railstb' ? margin : 0
   const placements: PanelPlacement[] = []
@@ -79,7 +80,7 @@ export const placedBounds = (bounds: BoardPackage['bounds'], placement: PanelPla
 export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number, railWidth = PANEL_RAIL, separation: SeparationMode = 'mousebites', frame: PanelFrame = 'frame', padToMinimum = true) => {
   const rectangles = placements.map(placement => placedBounds(sources[placement.source]!.bounds, placement))
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
-  const margin = railWidth + (separation === 'vcuts' ? 0 : gap)
+  const margin = railWidth + (separation === 'vcuts' ? VCUT_STRIP_WIDTH : gap)
   const marginX = frame === 'frame' || frame === 'railslr' ? margin : 0
   const marginY = frame === 'frame' || frame === 'railstb' ? margin : 0
   const x = Math.min(...rectangles.map(rect => rect.x)) - marginX

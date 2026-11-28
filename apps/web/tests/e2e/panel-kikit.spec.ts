@@ -61,12 +61,12 @@ test('KiKit frame choices update a live preview and separate V-cut minimum paddi
   await page.getByRole('combobox', { name: 'Panel frame', exact: true }).selectOption('none')
   await page.getByLabel('Separation method').selectOption('vcuts')
   await expect(page.getByRole('alert')).toContainText('at least 70 × 70 mm', { timeout: 60000 })
-  expect((await preview.getAttribute('viewBox'))!.split(' ').map(Number).slice(2).map(value => Math.round(value * 100) / 100)).toEqual([50, 31])
+  expect((await preview.getAttribute('viewBox'))!.split(' ').map(Number).slice(2).map(value => Math.round(value * 100) / 100)).toEqual([52, 31])
   await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeDisabled()
   await page.getByRole('combobox', { name: 'Panel frame', exact: true }).selectOption('frame')
   await page.getByRole('checkbox', { name: /^Pad the selected/ }).check()
   await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: 60000 })
-  expect((await preview.getAttribute('viewBox'))!.split(' ').map(Number).slice(2).map(value => Math.round(value * 100) / 100)).toEqual([70, 70])
+  expect((await preview.getAttribute('viewBox'))!.split(' ').map(Number).slice(2).map(value => Math.round(value * 100) / 100)).toEqual([72, 70])
 })
 
 

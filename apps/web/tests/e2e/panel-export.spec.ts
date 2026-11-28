@@ -404,9 +404,9 @@ test('exports straight-edge V-cuts with centered rail fiducials', async ({ page 
   await expect(download).toBeEnabled({ timeout: camResultTimeout })
   const preview = page.getByRole('img', { name: 'Panel front preview' })
   const lines = preview.getByLabel('V-cut score lines').locator('line')
-  await expect(lines).toHaveCount(5)
+  await expect(lines).toHaveCount(6)
   const dimensions = (await preview.getAttribute('viewBox'))!.split(' ').map(Number)
-  expect(dimensions.slice(2)).toEqual([70, 70])
+  expect(dimensions.slice(2)).toEqual([72, 70])
   const scoreCoordinates = await lines.evaluateAll(lines => lines.map(line =>
     ['x1', 'y1', 'x2', 'y2'].map(key => Number(line.getAttribute(key)))))
   const [left, top, width, height] = (await preview.getAttribute('viewBox'))!.split(' ').map(Number)
@@ -430,15 +430,20 @@ test('exports straight-edge V-cuts with centered rail fiducials', async ({ page 
 })
 
 
-test('blocks unmachinable zero-gap corner reliefs and recovers with routed gaps', async ({ page }) => {
+test('routes native corner reliefs in V-cut panels without mouse-bite drills', async ({ page }) => {
   await page.goto('/')
   await importCoupon(page, 'coupon-a')
   await page.getByRole('button', { name: 'Create panel', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: camResultTimeout })
   await page.getByLabel('Separation method').selectOption('vcuts')
-  await expect(page.getByRole('alert')).toContainText('1 mm cutter', { timeout: camResultTimeout })
-  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Send to JLCPCB', exact: true })).toBeDisabled()
+  const download = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  await expect(download).toBeEnabled({ timeout: camResultTimeout })
+  await expect(page.getByRole('img', { name: 'Panel front preview' }).getByLabel('V-cut score lines').locator('line')).toHaveCount(6)
+  const event = page.waitForEvent('download')
+  await download.click()
+  const files = unzipSync(readFileSync((await (await event).path())!))
+  expect(files['V_Cuts.gbr']).toBeDefined()
+  expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).not.toContain('C0000.600000')
   await page.getByLabel('Separation method').selectOption('mousebites')
   await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: camResultTimeout })
   await expect(page.getByRole('img', { name: 'Panel front preview' })).toBeVisible()

@@ -554,11 +554,11 @@ def optimized_tabs(placements, shapes, gap, settings):
 
 def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
     if separation == "vcuts":
-        gap = 0
+        gap = 2
     boards = [p.shape for p in placements]
     pairs = [(a.distance(b), i, j) for (i, a), (j, b) in combinations(enumerate(boards), 2)]
     for distance, i, j in pairs:
-        if distance + ARC_ERROR * 2 < gap:
+        if distance + ARC_ERROR * 2 < (0 if separation == "vcuts" else gap):
             raise ValueError(f"{placements[i].name} and {placements[j].name} overlap or leave less than {gap:g} mm for routing.")
     x0, y0, x1, y1 = unary_union(boards).bounds
     inner = box(x0 - gap, y0 - gap, x1 + gap, y1 + gap)
@@ -659,18 +659,26 @@ def route_vcut_corners(outline, placements):
     # V-scoring separates straight edges. Convex corners are CNC-routed, with
     # cutter overrun confined to sacrificial strips/rails, never the source PCB.
     # Enclosed native cutouts keep their own fabrication tooling.
-    boards = unary_union([Polygon(p.shape.exterior) for p in placements])
+    boards = unary_union([set_precision(Polygon(p.shape.exterior), RESOLUTION) for p in placements])
     reliefs = unary_union([box(*p.shape.bounds).difference(Polygon(p.shape.exterior)) for p in placements])
     if reliefs.is_empty:
         return outline
     radius = .5
     centers = set_precision(reliefs, 0).buffer(radius, quad_segs=32).difference(
         set_precision(boards, 0).buffer(radius, quad_segs=32))
-    swept = set_precision(centers.buffer(radius, quad_segs=32), RESOLUTION).difference(boards)
-    routed = set_precision(outline.difference(swept), RESOLUTION)
+    swept = set_precision(centers.buffer(radius, quad_segs=32), RESOLUTION).difference(boards, grid_size=RESOLUTION)
+    routed = set_precision(outline, RESOLUTION).difference(swept, grid_size=RESOLUTION)
+    if routed.geom_type == "MultiPolygon":
+        # Four routed corners can isolate a small piece of sacrificial stock at
+        # a strip crossing. It is pocket waste, not a separately retained PCB.
+        retained = [part for part in routed.geoms if part.intersection(boards).area > ARC_ERROR ** 2]
+        waste = [part for part in routed.geoms if part not in retained]
+        if (len(retained) == 1 and all(part.area <= 4 + ARC_ERROR for part in waste) and
+                all(set_precision(retained[0], 0).simplify(.0001).buffer(ARC_ERROR).covers(p.shape) for p in placements)):
+            routed = retained[0]
     if routed.geom_type != "Polygon" or not routed.is_valid:
         raise ValueError("Corner routing splits the scored panel. Increase sacrificial strip spacing or add rails.")
-    return routed
+    return set_precision(routed, 0).simplify(.0001, preserve_topology=True)
 
 
 def check_routing_access(outline, placements, separation, tool_radius=.5):
@@ -882,7 +890,7 @@ def build_panel(job):
 
     fiducial_side = job.get("fiducialSide", "none")
     x0, y0, x1, y1 = unary_union([board.shape for board in placements]).bounds
-    gap = 0 if separation == "vcuts" else job["gap"]
+    gap = 2 if separation == "vcuts" else job["gap"]
     inner_bounds = (x0 - gap, y0 - gap, x1 + gap, y1 + gap)
     fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds, job.get("frame", "none") if job.get("engine") == "kikit" else "frame")
     outline_rings = rings(outline)

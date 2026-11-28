@@ -32,7 +32,7 @@ def build(job):
     separation = job.get("separation", "mousebites")
     if separation not in ("mousebites", "vcuts"):
         raise ValueError("Unknown KiKit separation.")
-    gap = 0 if separation == "vcuts" else number(job.get("gap"), 2, 5)
+    gap = 2 if separation == "vcuts" else number(job.get("gap"), 2, 5)
     rail = number(job.get("rail", 5), 5, 20)
     radius = 0 if separation == "vcuts" else max(.5, number(job.get("routingRadius", 0), 0, 1))
     count = number(job.get("tabCount", 2), 1, 4)
@@ -65,7 +65,7 @@ def build(job):
         for second in boards[i + 1:]:
             if first.intersection(second).area > 1e6:
                 raise ValueError("Panel boards overlap.")
-            if first.distance(second) + 2000 < fromMm(gap):
+            if separation != "vcuts" and first.distance(second) + 2000 < fromMm(gap):
                 raise ValueError("Panel boards leave too little routing space.")
     with tempfile.TemporaryDirectory(prefix="overprint-kikit-") as directory:
         panel = Panel(str(Path(directory) / "panel.kicad_pcb"))
