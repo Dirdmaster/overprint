@@ -1,6 +1,6 @@
 import { parseProject, type Composition } from '../project'
 import { openWorkspaceDatabase, type WorkspaceProjectRecord } from '../workspaceStore'
-import { FIDUCIAL_SIDES, layoutPanel, MAX_PANEL_COPIES, MAX_PANEL_DESIGNS, ROTATIONS, validPanelTabs, validRoutingRadius, validTabEdges, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
+import { FIDUCIAL_SIDES, layoutPanel, MAX_PANEL_COPIES, MAX_PANEL_DESIGNS, ROTATIONS, validPanelTabs, validRoutingRadius, validRailWidth, validTabEdges, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
 
 export const MAX_SAVED_PANELS = 100
 const MAX_PANEL_BYTES = 80_000_000
@@ -16,6 +16,7 @@ export type PanelRecord = {
   rows: number
   columns: number
   gap: number
+  railWidth?: number
   routingRadius?: number
   fiducialSide?: FiducialSide
   tabs?: PanelTabs
@@ -38,6 +39,7 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
   if (!panel || panel.version !== 1 || !identifier(panel.id) || !identifier(panel.name) ||
       !positiveInteger(panel.revision) || !Number.isSafeInteger(panel.updatedAt) || panel.updatedAt < 0 ||
       !positiveInteger(panel.rows) || panel.rows > MAX_PANEL_COPIES || typeof panel.stackupConfirmed !== 'boolean' ||
+      (panel.railWidth !== undefined && !validRailWidth(panel.railWidth)) ||
       (panel.routingRadius !== undefined && !validRoutingRadius(panel.routingRadius)) ||
       (panel.fiducialSide !== undefined && !FIDUCIAL_SIDES.includes(panel.fiducialSide)) ||
       (panel.tabs !== undefined && !validPanelTabs(panel.tabs)) ||
@@ -61,7 +63,7 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
   const expected = layoutPanel(designs.map(({ project, record }) => ({
     bounds: project.board.bounds,
     quantity: record.quantity,
-  })), { columns: panel.columns, gap: panel.gap })
+  })), { columns: panel.columns, gap: panel.gap, railWidth: panel.railWidth })
   if (panel.designs.length === 1 && panel.rows * panel.columns !== panel.designs[0]!.quantity) {
     throw new Error('Saved panel rows and columns do not match the copy count.')
   }
@@ -77,6 +79,7 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
     : { count: tabs.count, edges: [...tabs.edges] })
   return { designs, record: {
     version: 1, id, name, revision, updatedAt, rows, columns, gap, stackupConfirmed,
+    ...(panel.railWidth !== undefined ? { railWidth: panel.railWidth } : {}),
     ...(panel.routingRadius ? { routingRadius: panel.routingRadius } : {}),
     ...(panel.fiducialSide && panel.fiducialSide !== 'none' ? { fiducialSide: panel.fiducialSide } : {}),
     ...(tabSettings ? { tabs: tabSettings } : {}),

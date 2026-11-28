@@ -1,6 +1,7 @@
 import type { BoardPackage } from '../boardPackage'
 
 export const PANEL_RAIL = 5
+export const validRailWidth = (width: number) => Number.isFinite(width) && width >= 5 && width <= 20
 export const MAX_ROUTING_RADIUS = 1
 export const validRoutingRadius = (radius: number) =>
   Number.isFinite(radius) && radius >= 0 && radius <= MAX_ROUTING_RADIUS
@@ -24,9 +25,9 @@ export const validPanelTabs = (tabs: PanelTabs) =>
     ((tabs.mode === undefined || tabs.mode === 'fixed') &&
       Number.isInteger(tabs.count) && tabs.count >= 1 && tabs.count <= 4))
 export type PanelSourceLayout = { bounds: BoardPackage['bounds']; quantity: number }
-export type PanelSettings = { columns: number; gap: number }
+export type PanelSettings = { columns: number; gap: number; railWidth?: number }
 
-export const layoutPanel = (sources: PanelSourceLayout[], { columns, gap }: PanelSettings): PanelPlacement[] => {
+export const layoutPanel = (sources: PanelSourceLayout[], { columns, gap, railWidth = PANEL_RAIL }: PanelSettings): PanelPlacement[] => {
   if (!Number.isInteger(columns) || columns < 1 || columns > MAX_PANEL_COPIES) {
     throw new Error('Choose between 1 and 36 columns.')
   }
@@ -35,7 +36,8 @@ export const layoutPanel = (sources: PanelSourceLayout[], { columns, gap }: Pane
   if (quantity < 1 || quantity > MAX_PANEL_COPIES || sources.some(s => !Number.isInteger(s.quantity) || s.quantity < 1)) {
     throw new Error('Use between 1 and 36 total copies.')
   }
-  const margin = PANEL_RAIL + gap
+  if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
+  const margin = railWidth + gap
   const placements: PanelPlacement[] = []
   let x = margin, y = margin, rowHeight = 0
   for (const [source, { bounds, quantity }] of sources.entries()) {
@@ -65,9 +67,10 @@ export const placedBounds = (bounds: BoardPackage['bounds'], placement: PanelPla
   }
 }
 
-export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number) => {
+export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number, railWidth = PANEL_RAIL) => {
   const rectangles = placements.map(placement => placedBounds(sources[placement.source]!.bounds, placement))
-  const margin = PANEL_RAIL + gap
+  if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
+  const margin = railWidth + gap
   const x = Math.min(...rectangles.map(rect => rect.x)) - margin
   const y = Math.min(...rectangles.map(rect => rect.y)) - margin
   return {

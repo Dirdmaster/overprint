@@ -60,6 +60,7 @@ export const usePanelBuilder = () => {
   const rows = ref(1)
   const columns = ref(2)
   const gap = ref(2.5)
+  const railWidth = ref(8)
   const routingRadius = ref(0)
   const fiducialSide = ref<FiducialSide>('none')
   const controlledTabs = ref(false)
@@ -125,12 +126,12 @@ export const usePanelBuilder = () => {
       if (tabs.value && !validPanelTabs(tabs.value)) throw new Error(t('panel.invalidTabCount'))
       if (!mixed.value && (!Number.isInteger(rows.value) || rows.value < 1))
         throw new Error(t('panel.invalidRows'))
-      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value })
+      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value, railWidth: railWidth.value })
       const positioned = adjusted.value ?? startingLayout
       const placements = positioned.map((placement, index) => ({
         ...placement, tabEdges: tabOverrides.value[copyKey(positioned, index)]
       }))
-      return { placements, bounds: panelBounds(sources.value, placements, gap.value) }
+      return { placements, bounds: panelBounds(sources.value, placements, gap.value, railWidth.value) }
     } catch (cause) {
       return { error: cause instanceof Error ? cause.message : String(cause) }
     }
@@ -152,14 +153,14 @@ export const usePanelBuilder = () => {
   })
 
   watch(
-    [designs, rows, columns, gap],
+    [designs, rows, columns, gap, railWidth],
     () => {
       adjusted.value = undefined
     },
     { flush: 'sync' }
   )
   watch(
-    [designs, rows, columns, gap, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
+    [designs, rows, columns, gap, railWidth, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
     () => {
       preview.value = undefined
       previewError.value = ''
@@ -180,7 +181,7 @@ export const usePanelBuilder = () => {
       try {
         const panel = await buildPanel(
           title.value, designs.value.map(design => design.project), current.placements,
-          { gap: gap.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
+          { gap: gap.value, railWidth: railWidth.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
         )
         if (!controller.signal.aborted) preview.value = panel
       } catch (cause) {
@@ -302,7 +303,7 @@ export const usePanelBuilder = () => {
         title.value,
         current.map((design) => design.project),
         placements,
-        { gap: gap.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
+        { gap: gap.value, railWidth: railWidth.value, routingRadius: routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
       )
     } finally {
       activeBuild = undefined
@@ -320,6 +321,7 @@ export const usePanelBuilder = () => {
       rows.value = record.rows
       columns.value = record.columns
       gap.value = record.gap
+      railWidth.value = record.railWidth ?? 5
       routingRadius.value = record.routingRadius ?? 0
       fiducialSide.value = record.fiducialSide ?? 'none'
       controlledTabs.value = !!record.tabs
@@ -347,6 +349,7 @@ export const usePanelBuilder = () => {
     rows.value = 1
     columns.value = 2
     gap.value = 2.5
+    railWidth.value = 8
     routingRadius.value = 0
     fiducialSide.value = 'none'
     controlledTabs.value = false
@@ -374,6 +377,7 @@ export const usePanelBuilder = () => {
         rows: rows.value,
         columns: columns.value,
         gap: gap.value,
+        railWidth: railWidth.value,
         routingRadius: routingRadius.value,
         fiducialSide: fiducialSide.value,
         tabs: tabs.value,
@@ -474,7 +478,7 @@ export const usePanelBuilder = () => {
   }
   return {
     adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
-    fabricationError, gap, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
+    fabricationError, gap, railWidth, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
     quantity, ready, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
     savedPanels, selected, setPlacement, setQuantity, side, sources, stackupConfirmed, title, workspace,
     controlledTabs, optimizeTabs, tabEdges, tabCount, setTabOverride,

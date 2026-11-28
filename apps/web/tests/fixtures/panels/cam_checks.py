@@ -123,6 +123,19 @@ class PanelCamChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"Stepped board: cannot place right tab 1 safely"):
             make_profile([board], 2.5, 5, {"edges": ["right"], "count": 2})
 
+    def test_wide_rail_fiducials_are_centered_and_asymmetric(self):
+        board = json.loads(fixture_data)["board"]
+        job = {
+            "sources": [{"name": "Board", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+            "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+            "gap": 2.5, "rail": 8, "copperLayers": 2, "fiducialSide": "both",
+        }
+        result = build_panel(job)
+        left, top, right, bottom = result["bounds"]
+        self.assertEqual(result["fiducials"]["points"], [
+            (left + 4, top + 4), (right - 4, top + 9), (left + 4, bottom - 4),
+        ])
+
     def test_rounds_tab_shoulders_without_changing_native_cutouts(self):
         slot = box(8, 8, 12, 8.8)
         source = ({}, {}, box(0, 0, 20, 20).difference(slot), [])

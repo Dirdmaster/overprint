@@ -15,6 +15,7 @@
     "copiesByDesign": "{name} copies",
     "rows": "Rows",
     "columns": "Columns",
+    "railWidth": "Rail width (mm)",
     "gap": "Routing gap (mm)",
     "routingRadius": "Routing radius (mm)",
     "routingRadiusHint": "Rounds inside corners at the tabs and rails. Use 0 for square corners.",

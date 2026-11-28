@@ -3,9 +3,10 @@ import type { BoardPackage } from '~/utils/boardPackage'
 import { boardSurface } from '~/utils/boardSurface'
 import type { PanelFiducials } from '~/utils/panel/panelCam'
 import type { Composition } from '~/utils/project'
-import { PANEL_RAIL, type PanelPlacement } from '~/utils/panel/panelLayout'
+import { type PanelPlacement } from '~/utils/panel/panelLayout'
 
 const props = defineProps<{
+  railWidth: number
   bounds: BoardPackage['bounds']
   board?: BoardPackage
   biteHoles?: string
@@ -34,7 +35,12 @@ const railOutline = computed(() => {
   const { x, y, width, height } = props.bounds
   return [
     rect(x, y, width, height),
-    rect(x + PANEL_RAIL, y + PANEL_RAIL, width - 2 * PANEL_RAIL, height - 2 * PANEL_RAIL)
+    rect(
+      x + props.railWidth,
+      y + props.railWidth,
+      width - 2 * props.railWidth,
+      height - 2 * props.railWidth
+    )
   ].join(' ')
 })
 const copies = computed(() =>

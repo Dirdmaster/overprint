@@ -26,6 +26,7 @@ const {
   error,
   fabricationError,
   gap,
+  railWidth,
   routingRadius,
   fiducialSide,
   layout,
@@ -204,6 +205,17 @@ const showJlcExport = () => {
               />
             </label>
           </div>
+          <label class="grid gap-1 text-sm">
+            {{ $t('panel.railWidth') }}
+            <input
+              v-model.number="railWidth"
+              class="rounded-md border border-line p-2"
+              type="number"
+              min="5"
+              max="20"
+              step="0.5"
+            />
+          </label>
           <label class="grid gap-1 text-sm">
             {{ $t('panel.gap') }}
             <input
@@ -404,6 +416,7 @@ const showJlcExport = () => {
           <PanelPreview
             v-if="bounds && layout?.placements"
             :bounds="bounds"
+            :rail-width="railWidth"
             :board="displayed?.board"
             :bite-holes="displayed?.biteHoles"
             :fiducials="displayed?.fiducials"

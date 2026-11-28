@@ -2,15 +2,16 @@ import type { BoardPackage } from '../boardPackage'
 import { makeManufacturingZip, placedPath, prepareFabrication, type InkPlacement } from '../manufacturingZip'
 import type { Composition } from '../project'
 import { buildPanelCam, type PanelRings } from './panelCam'
-import { assertPanelSize, panelBounds, PANEL_RAIL, validPanelTabs, validRoutingRadius, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
+import { assertPanelSize, panelBounds, PANEL_RAIL, validPanelTabs, validRoutingRadius, validRailWidth, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
 
 const ringPath = (rings: PanelRings) => rings.map(ring => `M${ring.map(point => point.join(',')).join(' L')} Z`).join(' ')
 
-export const buildPanel = async (name: string, projects: Composition[], placements: PanelPlacement[], options: { gap: number; routingRadius?: number; fiducialSide?: FiducialSide; signal?: AbortSignal; tabs?: PanelTabs }) => {
-  const { gap, routingRadius = 0, fiducialSide = 'none', signal, tabs } = options
+export const buildPanel = async (name: string, projects: Composition[], placements: PanelPlacement[], options: { gap: number; railWidth?: number; routingRadius?: number; fiducialSide?: FiducialSide; signal?: AbortSignal; tabs?: PanelTabs }) => {
+  const { gap, railWidth = PANEL_RAIL, routingRadius = 0, fiducialSide = 'none', signal, tabs } = options
+  if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
   if (!validRoutingRadius(routingRadius)) throw new Error('Choose a routing radius between 0 and 1 mm.')
   if (tabs && !validPanelTabs(tabs)) throw new Error('Choose between one and four tabs per selected edge.')
-  assertPanelSize(panelBounds(projects.map(project => ({ bounds: project.board.bounds, quantity: 1 })), placements, gap))
+  assertPanelSize(panelBounds(projects.map(project => ({ bounds: project.board.bounds, quantity: 1 })), placements, gap, railWidth))
   const fabrications = projects.map(project => {
     try { return prepareFabrication(project) } catch (error) {
       throw new Error(`${project.board.name}: ${error instanceof Error ? error.message : String(error)}`)
@@ -19,7 +20,7 @@ export const buildPanel = async (name: string, projects: Composition[], placemen
   const copperLayers = fabrications[0]!.copperLayers
   if (fabrications.some(fab => fab.copperLayers !== copperLayers)) throw new Error('All designs must have the same number of copper layers.')
   const cam = await buildPanelCam({
-    copperLayers, gap, placements, rail: PANEL_RAIL, routingRadius, fiducialSide, tabs,
+    copperLayers, gap, placements, rail: railWidth, routingRadius, fiducialSide, tabs,
     sources: projects.map((project, i) => ({
       name: project.board.name,
       bounds: project.board.bounds,

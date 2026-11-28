@@ -16,7 +16,7 @@ The builder checks the copper layer count and asks you to confirm the other fabr
 
 Set **Routing radius** to round inside corners in the routed profile. A 1 mm radius models a 2 mm cutter. Saved panels without a radius use square corners, and enclosed PCB cutouts retain their original shape.
 
-Use **Rail fiducials** to add three 1 mm copper dots with 2 mm solder-mask openings on the front, back, or both sides. The marks sit on the frame.
+Use **Rail fiducials** to add three 1 mm copper dots with 2 mm solder-mask openings on the front, back, or both sides. The marks sit on the frame. Use 8 mm or wider rails to center them across the rail width and offset one mark for orientation.
 
 The preview updates as you edit and shows the routed outline and breakaway holes once the fabrication check passes. Save the panel to keep its placement and pinned artwork and fabrication revisions. You can review a newer source revision before applying it. Workspace backups include saved panels and their pinned files.
 

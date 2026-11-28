@@ -623,12 +623,16 @@ def write_gerber(layer):
     return layer.write_to_bytes(SETTINGS).decode().replace("\nG75\n", "\nG75*\n", 1) + "\n"
 
 
-def add_fiducials(layers, outline, bites, side):
+def add_fiducials(layers, outline, bites, side, rail=5, scores=()):
     if side == "none":
         return []
     left, top, right, bottom = outline.bounds
-    inset = FIDUCIAL_INSET
+    # Wider rails put the marks on their centerline. A small longitudinal
+    # offset makes the three-mark pattern asymmetric for camera alignment.
+    inset = max(FIDUCIAL_INSET, rail / 2)
     points = [(left + inset, top + inset), (right - inset, top + inset), (left + inset, bottom - inset)]
+    if rail >= 8:
+        points[1] = (right - inset, top + inset + 5)
     opening_radius = FIDUCIAL_MASK_DIAMETER / 2
     keepout = opening_radius + BITE_CLEARANCE + ARC_ERROR
     for x, y in points:
@@ -681,7 +685,7 @@ def build_panel(job):
             drills.setdefault(role, ExcellonFile()).merge(placement.transform_cam(drill))
 
     fiducial_side = job.get("fiducialSide", "none")
-    fiducials = add_fiducials(layers, outline, bites, fiducial_side)
+    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"])
     outline_rings = rings(outline)
     aperture = CircleAperture(.05, unit=MM)
     layers[PROFILE] = GerberFile(
