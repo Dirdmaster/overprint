@@ -26,7 +26,7 @@ const build = async (job: PanelCamJob, signal: AbortSignal) => {
   const python = await getPython()
   signal.throwIfAborted()
   python.globals.set('panel_job', JSON.stringify(job))
-  if (job.engine === 'kikit') {
+  if (job.engine === 'kikit' && !job.snapshot) {
     const geometry = python.runPython('import json\njson.dumps(kikit_request(json.loads(panel_job)))')
     const response = await fetch('/api/kikit', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: geometry, signal,
@@ -39,7 +39,8 @@ const build = async (job: PanelCamJob, signal: AbortSignal) => {
     python.runPython('panel_job = json.dumps({**json.loads(panel_job), "geometry": json.loads(kikit_result)})')
   }
   signal.throwIfAborted()
-  return JSON.parse(python.runPython('import json\njson.dumps(build_panel(json.loads(panel_job)))'))
+  const operation = job.preview ? 'build_panel_preview' : 'build_panel'
+  return JSON.parse(python.runPython(`import json\njson.dumps(${operation}(json.loads(panel_job)))`))
 }
 
 // One Python interpreter owns mutable globals. Run jobs serially, retaining the

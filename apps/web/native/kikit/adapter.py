@@ -104,13 +104,12 @@ def build(job):
             # KiKit's positive left offset points into the source PCB; negative
             # offset puts the hole centers into the sacrificial tab instead.
             panel.makeMouseBites([*cuts, *frame_cuts], fromMm(.6), fromMm(.95), fromMm(-.28), fromMm(0))
-        if panel.errors:
-            raise ValueError("KiKit rejected the layout: " + "; ".join(message for _, message in panel.errors))
+        notices = ["KiKit: " + message for _, message in panel.errors]
         shape = affinity.scale(panel.boardSubstrate.substrates, 1e-6, 1e-6, origin=(0, 0))
         if shape.geom_type != "Polygon" or not shape.is_valid:
             raise ValueError("KiKit produced disconnected substrate. Add rails or change the layout.")
         if shape.area > 475 * 475 or max(shape.bounds[2] - shape.bounds[0], shape.bounds[3] - shape.bounds[1]) > 475:
-            raise ValueError("Panel exceeds 475 mm.")
+            notices.append("Panel exceeds 475 mm.")
         bites = []
         for footprint in panel.board.GetFootprints():
             if footprint.GetReference().startswith("KiKit_MB_"):
@@ -122,7 +121,44 @@ def build(job):
             scores.append([[pcbnew.ToMM(int(x)), top], [pcbnew.ToMM(int(x)), bottom]])
         for y in sorted(panel.hVCuts):
             scores.append([[left, pcbnew.ToMM(int(y))], [right, pcbnew.ToMM(int(y))]])
-        return {"engine": "kikit", "version": kikit.__version__, "outline": mapping(shape)["coordinates"], "bites": bites, "scores": scores}
+        return {"engine": "kikit", "warnings": notices, "version": kikit.__version__, "outline": mapping(shape)["coordinates"], "bites": bites, "scores": scores}
+
+
+def build_preview(job):
+    # Geometry only: native routing is shared with fabrication, while copper,
+    # mask and drill processing is deferred until the user requests a package.
+    from shapely.geometry import Polygon
+    sources_data = job.get("sources")
+    placements_data = job.get("placements")
+    if not isinstance(sources_data, list) or not 1 <= len(sources_data) <= 10:
+        raise ValueError("Use between one and ten source boards.")
+    if not isinstance(placements_data, list) or not 1 <= len(placements_data) <= 36:
+        raise ValueError("Use between one and 36 PCB copies.")
+    sources = []
+    for source in sources_data:
+        paths = source.get("outline")
+        if not isinstance(paths, list) or not paths:
+            raise ValueError("Invalid source outline.")
+        shape = Polygon(paths[0], paths[1:])
+        if not shape.is_valid or shape.is_empty:
+            raise ValueError("Invalid source outline.")
+        sources.append(({}, {}, shape, []))
+    placements = []
+    for placement in placements_data:
+        index = placement.get("source")
+        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(sources):
+            raise ValueError("Invalid source placement.")
+        for coordinate in ("x", "y"):
+            number(placement.get(coordinate), -10000, 10000)
+        if placement.get("rotation") not in (0, 90, 180, 270):
+            raise ValueError("Invalid PCB rotation.")
+        placements.append(Placement(sources[index], {**placement, "name": "PCB"}))
+    native = build({"boards": [rings(p.shape) for p in placements], "gap": job.get("gap"),
+                    "rail": job.get("rail"), "separation": job.get("separation", "mousebites"),
+                    "routingRadius": job.get("routingRadius", 0), "frame": job.get("frame", "frame"),
+                    "padToMinimum": job.get("padToMinimum", False),
+                    "tabCount": 2 if job.get("separation") == "vcuts" else job.get("kikitTabCount", 2)})
+    return build_panel_preview({**job, "engine": "kikit", "geometry": native}, sources)
 
 
 if __name__ == "__main__":
@@ -135,7 +171,8 @@ if __name__ == "__main__":
             data = sys.stdin.read(8_000_001)
             if len(data) > 8_000_000:
                 raise ValueError("KiKit request exceeds 8 MB.")
-            print(json.dumps(build(json.loads(data))))
+            job = json.loads(data)
+            print(json.dumps(build_preview(job) if job.get("mode") == "preview" else build(job)))
     except Exception as error:
         print(json.dumps({"error": str(error)}))
         sys.exit(1)

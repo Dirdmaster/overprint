@@ -67,9 +67,9 @@ test('KiKit always uses a full frame and keeps V-cut padding independent', async
   await expect(preview.locator('circle[r="0.5"]')).toHaveCount(3, { timeout: 60000 })
   expect((await preview.getAttribute('viewBox'))!.split(' ').map(Number).slice(2).map(value => Math.round(value * 100) / 100)).toEqual([73.5, 52])
   await page.getByLabel('Separation method').selectOption('vcuts')
-  await expect(page.getByRole('alert')).toContainText('at least 70 × 70 mm', { timeout: 60000 })
+  await expect(page.getByRole('status', { name: 'Panel warnings' })).toContainText('at least 70 × 70 mm', { timeout: 60000 })
   expect((await preview.getAttribute('viewBox'))!.split(' ').map(Number).slice(2).map(value => Math.round(value * 100) / 100)).toEqual([72, 51])
-  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled()
   await page.getByRole('checkbox', { name: /^Pad the full frame/ }).check()
   await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: 60000 })
   expect((await preview.getAttribute('viewBox'))!.split(' ').map(Number).slice(2).map(value => Math.round(value * 100) / 100)).toEqual([72, 70])
@@ -131,7 +131,7 @@ for (const oldFrame of ['none', 'railstb']) {
     test.setTimeout(90000)
     test.skip(!process.env.OVERPRINT_KIKIT_TEST_PYTHON, 'Requires a local KiCad/KiKit installation.')
     const composition = readFileSync('tests/fixtures/panels/coupon-a.overprint', 'utf8')
-    const jobs: { frame: string; boards: number[][][][] }[] = []
+    const jobs: { frame: string; sources: { outline: number[][][] }[]; placements: { source: number; x: number }[] }[] = []
     page.on('request', request => {
       if (request.url().endsWith('/api/kikit') && request.method() === 'POST') jobs.push(request.postDataJSON())
     })
@@ -161,7 +161,8 @@ for (const oldFrame of ['none', 'railstb']) {
     expect(unzipSync(readFileSync((await (await event).path())!))['Gerber_BoardOutlineLayer.GKO']).toBeDefined()
     expect(jobs.length).toBeGreaterThan(0)
     expect(jobs.every(job => job.frame === 'frame')).toBe(true)
-    const leftEdges = jobs.at(-1)!.boards.map(board => Math.min(...board[0]!.map(point => point[0]!)))
+    const job = jobs.at(-1)!
+    const leftEdges = job.placements.map(placement => placement.x + Math.min(...job.sources[placement.source]!.outline[0]!.map(point => point[0]!)))
     expect(leftEdges).toEqual([0, 27.5])
   })
 }

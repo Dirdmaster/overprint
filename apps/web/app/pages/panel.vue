@@ -40,6 +40,7 @@ const {
   openPanel,
   panelName,
   pending,
+  packaging,
   previewError,
   previewProjects,
   quantity,
@@ -66,6 +67,14 @@ const {
   sourceChanged,
   latestSource
 } = usePanelBuilder()
+
+const previewProblem = computed(
+  () =>
+    fabricationError.value ||
+    layout.value?.error ||
+    previewError.value ||
+    (!displayed.value ? error.value : '')
+)
 
 const jlcExport = useTemplateRef('jlcExport')
 const showJlcExport = () => {
@@ -409,24 +418,10 @@ const showJlcExport = () => {
           {{ $t('panel.startHint') }}
         </p>
         <p
-          v-if="fabricationError"
-          class="text-sm"
-          role="alert"
-        >
-          {{ fabricationError }}
-        </p>
-        <p
           v-if="designs.length >= MAX_PANEL_DESIGNS"
           class="text-sm text-muted"
         >
           {{ $t('panel.maxDesigns') }}
-        </p>
-        <p
-          v-if="error || layout?.error || previewError"
-          class="text-sm"
-          role="alert"
-        >
-          {{ error || layout?.error || previewError }}
         </p>
         <div class="flex flex-wrap gap-2">
           <button
@@ -495,12 +490,40 @@ const showJlcExport = () => {
           {{ $t('panel.generatedBy', { version: displayed.engine.version }) }}
         </p>
         <p
-          v-if="displayed?.orderError"
-          role="alert"
-          class="text-sm text-danger"
+          v-if="displayed?.cornerRoutingDiameter"
+          class="text-xs text-muted"
         >
-          {{ $t('panel.vcutMinimum') }}
+          {{ $t('panel.cornerRoutingTarget', { diameter: displayed.cornerRoutingDiameter }) }}
         </p>
+        <p
+          v-if="displayed && !displayed.checksComplete"
+          class="text-xs text-muted"
+        >
+          {{ $t('panel.geometryOnly') }}
+        </p>
+        <p
+          v-if="displayed && error"
+          role="alert"
+          class="text-sm"
+        >
+          {{ error }}
+        </p>
+        <div
+          v-if="displayed?.warnings.length"
+          role="status"
+          class="space-y-2 rounded-md border border-line p-3 text-sm"
+          :aria-label="$t('panel.warnings')"
+        >
+          <p class="font-medium">{{ $t('panel.warningsHint') }}</p>
+          <ul class="list-disc space-y-1 pl-4">
+            <li
+              v-for="warning in displayed.warnings"
+              :key="warning"
+            >
+              {{ warning }}
+            </li>
+          </ul>
+        </div>
         <PanelRevisionReview
           v-if="pending"
           v-model="refreshConfirmed"
@@ -511,7 +534,7 @@ const showJlcExport = () => {
         />
         <div class="flex flex-1 items-center justify-center rounded-lg bg-canvas p-4 sm:p-6">
           <PanelPreview
-            v-if="displayed?.board && bounds && layout?.placements && !checking"
+            v-if="displayed?.board && bounds && layout?.placements && !checking && !previewProblem"
             :bounds="bounds"
             :board="displayed.board"
             :bite-holes="displayed?.biteHoles"
@@ -531,11 +554,24 @@ const showJlcExport = () => {
               {{ engine === 'kikit' ? $t('panel.generatingKiKit') : $t('panel.checkingLayout') }}
             </template>
           </p>
+          <div
+            v-else-if="previewProblem"
+            class="max-w-prose space-y-3 text-sm"
+          >
+            <p role="alert">{{ previewProblem }}</p>
+            <NuxtLink
+              v-if="fabricationError"
+              to="/"
+              class="text-muted underline"
+            >
+              {{ $t('common.backToEditor') }}
+            </NuxtLink>
+          </div>
           <p
             v-else
             class="text-sm text-muted"
           >
-            {{ previewError ? $t('panel.previewFailed') : $t('panel.previewHint') }}
+            {{ $t('panel.previewHint') }}
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -551,7 +587,7 @@ const showJlcExport = () => {
               :disabled="!canDownload"
               @click="download"
             >
-              {{ $t('panel.downloadZip') }}
+              {{ packaging ? $t('panel.generatingPackage') : $t('panel.downloadZip') }}
             </button>
             <button
               class="header-action header-action-primary"

@@ -8,6 +8,28 @@ def layer(*statements):
 
 
 class PanelCamChecks(unittest.TestCase):
+    def test_geometry_preview_does_not_transform_or_write_manufacturing_files(self):
+        board = json.loads(fixture_data)["board"]
+        job = {"sources": [{"name": "Preview coupon", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+               "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+               "gap": 2.5, "rail": 8, "copperLayers": 2, "fiducialSide": "both"}
+        with patch.object(Placement, "transform_cam", side_effect=AssertionError("premature fabrication transform")), patch.dict(globals(), {"write_gerber": lambda _: self.fail("premature Gerber output")}):
+            preview = build_panel_preview(job)
+        self.assertEqual(preview["files"], {})
+        self.assertTrue(preview["outline"])
+        packaged = build_panel({**job, "snapshot": preview})
+        for key in ("outline", "bites", "scores", "bounds", "fiducials"):
+            self.assertEqual(packaged[key], preview[key])
+        self.assertIn(PROFILE, packaged["files"])
+        native_preview = {**preview, "engine": {"name": "kikit", "version": "snapshot-test"}}
+        native_package = build_panel({**job, "engine": "kikit", "snapshot": native_preview})
+        self.assertEqual(native_package["engine"], native_preview["engine"])
+        self.assertEqual(native_package["outline"], native_preview["outline"])
+        changed = deepcopy(preview)
+        changed["localOutlines"][0] = rings(box(0, 0, 1, 1))
+        with self.assertRaisesRegex(ValueError, "preview and fabrication outlines differ"):
+            build_panel({**job, "snapshot": changed})
+
     def test_repeated_previews_reuse_validated_sources_without_mutating_them(self):
         board = json.loads(fixture_data)["board"]
         files = deepcopy(board["fabrication"]["files"])
@@ -89,12 +111,63 @@ class PanelCamChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"bad.gbr: unsupported Gerber instruction"):
             read_gerber("bad.gbr", layer("G999*"))
 
-    def test_rejects_edge_drill_and_names_its_source(self):
+    def test_edge_drill_is_reported_without_blocking_export(self):
         board = json.loads(fixture_data)["board"]
         files = board["fabrication"]["files"]
         files["fabrication/drill-1.drl"] = files["fabrication/drill-1.drl"].replace("X16.0Y-27.0", "X10.0Y-27.0")
-        with self.assertRaisesRegex(ValueError, r"Edge coupon: A saved drill or slot touches"):
-            build_panel({"sources": [{"name": "Edge coupon", "files": files, "bounds": board["bounds"]}]})
+        result = build_panel({"sources": [{"name": "Edge coupon", "files": files, "bounds": board["bounds"]}],
+                              "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                              "gap": 2.5, "rail": 8, "copperLayers": 2})
+        self.assertTrue(any("Edge coupon: A saved drill or slot touches" in warning for warning in result["warnings"]))
+        self.assertIn(PROFILE, result["files"])
+
+    def test_edge_copper_exports_and_keeps_its_warning_on_cached_rebuilds(self):
+        board = json.loads(fixture_data)["board"]
+        files = deepcopy(board["fabrication"]["files"])
+        copper = read_gerber("source.gbr", files["fabrication/F_Cu.gbr"])
+        copper.objects.append(Flash(10, -21, CircleAperture(1, unit=MM), unit=MM))
+        files["fabrication/F_Cu.gbr"] = write_gerber(copper)
+        job = {"sources": [{"name": "Edge copper", "files": files, "bounds": board["bounds"]}],
+               "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+               "gap": 2.5, "rail": 8, "copperLayers": 2}
+        for _ in range(2):
+            result = build_panel(job)
+            self.assertTrue(any("Edge copper: Copper" in warning for warning in result["warnings"]))
+            self.assertIn(PROFILE, result["files"])
+            self.assertIn("fabrication/F_Cu.gbr", result["files"])
+
+    def test_stated_quarter_mm_clearance_has_no_hidden_extra_margin(self):
+        board = json.loads(fixture_data)["board"]
+        for clearance in (.2505, .2495):
+            with self.subTest(clearance=clearance):
+                files = deepcopy(board["fabrication"]["files"])
+                copper = read_gerber("source.gbr", files["fabrication/F_Cu.gbr"])
+                copper.objects.append(Flash(10 + clearance + .5, -21, CircleAperture(1, unit=MM), unit=MM))
+                files["fabrication/F_Cu.gbr"] = write_gerber(copper)
+                result = build_panel({"sources": [{"name": "Tolerance coupon", "files": files, "bounds": board["bounds"]}],
+                                      "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                                      "gap": 2.5, "rail": 8, "copperLayers": 2})
+                copper_warnings = [warning for warning in result["warnings"] if "Copper crosses" in warning]
+                self.assertEqual(bool(copper_warnings), clearance < .25)
+                self.assertIn(PROFILE, result["files"])
+
+    def test_off_board_clear_exports_with_an_advisory(self):
+        board = json.loads(fixture_data)["board"]
+        files = deepcopy(board["fabrication"]["files"])
+        copper = read_gerber("source.gbr", files["fabrication/F_Cu.gbr"])
+        copper.objects.append(Flash(0, 0, CircleAperture(1, unit=MM), polarity_dark=False, unit=MM))
+        files["fabrication/F_Cu.gbr"] = write_gerber(copper)
+        result = build_panel({"sources": [{"name": "Clear coupon", "files": files, "bounds": board["bounds"]}],
+                              "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                              "gap": 2.5, "rail": 8, "copperLayers": 2})
+        self.assertTrue(any("Gerber clear extends" in warning for warning in result["warnings"]))
+        self.assertIn(PROFILE, result["files"])
+
+    def test_nonconforming_native_scores_are_preserved_with_a_warning(self):
+        provided = [[[-5, -5], [35, 50]]]
+        with self.assertWarnsRegex(PanelManufacturingWarning, "do not span"):
+            scores = score_lines([], (-10, -10, 40, 60), provided=provided)
+        self.assertEqual([list(line.coords) for line in scores], [[tuple(point) for point in line] for line in provided])
 
     def test_breakaway_tabs_use_five_clear_holes_each(self):
         source = ({}, {}, box(0, 0, 20, 20), [])
@@ -216,6 +289,9 @@ class PanelCamChecks(unittest.TestCase):
                     result = build_panel(job)
                     routed = Polygon(result["outline"][0], result["outline"][1:])
                     self.assertEqual(result["bites"], [])
+                    self.assertEqual(result["cornerRoutingDiameter"], 1.6)
+                    self.assertEqual(tuple(routed.bounds), tuple(profile.bounds))
+                    check_routing_access(routed, boards, "vcuts", .8)
                     self.assertEqual(len(result["scores"]), 6)
                     for board in boards:
                         self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
@@ -225,6 +301,25 @@ class PanelCamChecks(unittest.TestCase):
                     self.assertGreater(profile.difference(routed).area, .1)
                     exported = read_gerber(PROFILE, result["files"][PROFILE])
                     self.assertTrue(any(isinstance(obj, Line) for obj in exported.objects))
+
+    def test_preferred_corner_routing_falls_back_for_a_narrow_native_notch(self):
+        native = box(0, 0, 25, 44).difference(LineString([(12.5, -2), (12.5, 3)]).buffer(.6, quad_segs=32))
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": "Notched board", "x": 0, "y": 0, "rotation": 0})]
+        profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+        with self.assertWarnsRegex(PanelManufacturingWarning, "1.6 mm cutter does not fit"):
+            routed, radius = preferred_vcut_routing(profile, boards)
+        self.assertEqual(radius, .5)
+        self.assertEqual(routed.bounds, profile.bounds)
+        self.assertLess(routed.intersection(box(*native.bounds)).symmetric_difference(native).area, ARC_ERROR)
+        check_routing_access(routed, boards, "vcuts", .5)
+        with patch.dict(globals(), {"load_source": lambda _: source}):
+            result = build_panel({"sources": [{"name": "Notched board"}],
+                                  "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                                  "gap": 2, "rail": 5, "copperLayers": 2, "separation": "vcuts"})
+        self.assertEqual(result["cornerRoutingDiameter"], 1)
+        self.assertTrue(any("1.6 mm cutter does not fit" in warning for warning in result["warnings"]))
+        self.assertIn("Corner relief target cutter diameter 1 mm", result["files"][PROFILE])
 
     def test_native_vcut_construction_seams_do_not_become_milling_slots(self):
         native = set_precision(box(2, 2, 23, 42).buffer(2, quad_segs=18), RESOLUTION)
@@ -255,7 +350,7 @@ class PanelCamChecks(unittest.TestCase):
         self.assertFalse(routed.covers(Point(26, 45)))
         self.assertFalse(routed.covers(Point(53, 45)))
 
-    def test_export_rejects_unreachable_rounded_vcut_pockets_for_both_engines(self):
+    def test_export_warns_about_unreachable_rounded_vcut_pockets_for_both_engines(self):
         native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
         source = ({}, {}, native, [])
         job = {"sources": [{"name": "Rounded board"}],
@@ -269,8 +364,9 @@ class PanelCamChecks(unittest.TestCase):
                     profile, _ = make_profile(boards, 2.5, 5, None, "vcuts")
                     job["geometry"] = {"engine": "kikit", "version": "test", "outline": rings(profile),
                                        "bites": [], "scores": [list(line.coords) for line in score_lines(boards, profile.bounds)]}
-                    with self.assertRaisesRegex(ValueError, "1 mm cutter.*sacrificial strips"):
-                        build_panel(job)
+                    result = build_panel(job)
+                    self.assertTrue(any("1 mm cutter" in warning and "sacrificial strips" in warning for warning in result["warnings"]))
+                    self.assertIn(PROFILE, result["files"])
 
     def test_export_rounds_default_routes_and_preserves_separately_tooled_source_slots(self):
         native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
@@ -289,8 +385,9 @@ class PanelCamChecks(unittest.TestCase):
         check_routing_access(exported, [], "mousebites")
         # A tab near a convex native corner must not restore an unreachable notch.
         with patch.dict(globals(), {"load_source": lambda _: ({}, {}, native, [])}):
-            with self.assertRaisesRegex(ValueError, "1 mm cutter"):
-                build_panel({**job, "tabs": None})
+            result = build_panel({**job, "tabs": None})
+            self.assertTrue(any("1 mm cutter" in warning for warning in result["warnings"]))
+            self.assertIn(PROFILE, result["files"])
         slotted = native.difference(box(10, 3, 14, 3.8))
         with patch.dict(globals(), {"load_source": lambda _: ({}, {}, slotted, [])}):
             slotted_result = build_panel(job)
@@ -303,7 +400,7 @@ class PanelCamChecks(unittest.TestCase):
         board = Placement(({}, {}, native, []), {"name": "Board", "x": 0, "y": 0, "rotation": 0})
         geometry = {"engine": "kikit", "version": "test", "outline": rings(box(-2, -2, 27, 46)),
                     "bites": [[24.72, 22]], "scores": []}
-        with self.assertRaisesRegex(ValueError, "outside the source PCB"):
+        with self.assertWarnsRegex(PanelManufacturingWarning, "outside the source PCB"):
             checked_kikit_geometry({"geometry": geometry}, [board])
         geometry["bites"] = [[25.28, 22]]
         _, bites, _ = checked_kikit_geometry({"geometry": geometry}, [board])
@@ -335,21 +432,21 @@ class PanelCamChecks(unittest.TestCase):
         self.assertEqual(len(scores), 5)
         self.assertEqual([line.coords[0][0] for line in scores[:3]], [0, 25, 50])
 
-    def test_full_length_score_rejects_a_board_in_its_path(self):
+    def test_full_length_score_warns_about_a_board_in_its_path(self):
         source = ({}, {}, box(0, 0, 25, 44), [])
         first = Placement(source, {"name": "First", "x": 0, "y": 0, "rotation": 0})
         second = Placement(source, {"name": "Obstructing", "x": -10, "y": 50, "rotation": 0})
         _, bites = make_profile([first], 2.5, 8, {"edges": ["left", "right"], "count": 1})
-        with self.assertRaisesRegex(ValueError, "crosses Obstructing"):
+        with self.assertWarnsRegex(PanelManufacturingWarning, "crosses Obstructing"):
             score_lines([first, second], (-20, -10, 40, 100), bites)
 
-    def test_score_clearance_rejects_copper_near_a_board_edge(self):
+    def test_score_clearance_warns_about_copper_near_a_board_edge(self):
         copper = ClearanceLayer([Flash(.3, -22, CircleAperture(.2, unit=MM), unit=MM)])
         source = ({}, {}, box(0, 0, 25, 44), [copper])
         board = Placement(source, {"name": "Edge copper", "x": 0, "y": 0, "rotation": 0})
         # Place the bridge elsewhere so tab drills themselves are clear.
         _, bites = make_profile([board], 2.5, 8, {"edges": ["left", "right"], "count": 2})
-        with self.assertRaisesRegex(ValueError, "0.4 mm copper"):
+        with self.assertWarnsRegex(PanelManufacturingWarning, "0.4 mm copper"):
             score_lines([board], (-10, -10, 35, 54), bites)
 
     def test_rounds_tab_shoulders_without_changing_native_cutouts(self):

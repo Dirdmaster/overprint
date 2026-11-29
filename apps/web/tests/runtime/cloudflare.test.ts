@@ -154,3 +154,20 @@ test('Pages font routes report unavailable without a configured key and never ca
     assert.equal(calls, 0)
   } finally { await runtime.dispose() }
 })
+
+test('hosted app rejects native PCB requests before buffering their bodies', { timeout: 20000 }, async () => {
+  const runtime = new Miniflare(convertV4MiniflareOptions({ ...workerOptions() }))
+  try {
+    const url = new URL('/api/kicad', await runtime.ready)
+    assert.equal((await runtime.dispatchFetch(url.href)).status, 404)
+    await new Promise<void>((resolve, reject) => {
+      const req = httpRequest(url, { method: 'POST', headers: { 'content-length': '25000000', 'content-type': 'application/x-kicad-pcb' }, timeout: 1500 }, response => {
+        try { assert.equal(response.statusCode, 404); resolve() } catch (error) { reject(error) }
+        response.resume(); req.destroy()
+      })
+      req.on('timeout', () => req.destroy(new Error('Native rejection waited for the PCB body')))
+      req.on('error', reject)
+      req.write('(kicad_pcb')
+    })
+  } finally { await runtime.dispose() }
+})

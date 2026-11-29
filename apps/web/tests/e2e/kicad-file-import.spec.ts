@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const fixture = 'tests/fixtures/browser-import.kicad_pcb'
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/kicad', route => route.fulfill({ json: { available: false } }))
+})
+
 test('drops a raw KiCad PCB without a plugin or upload, shows both sides and restores the project', async ({ page }) => {
   const uploads: string[] = []
   page.on('request', request => { if (request.method() === 'POST') uploads.push(request.url()) })

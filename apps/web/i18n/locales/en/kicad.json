@@ -37,9 +37,10 @@
       "chooseExport": "Choose board export",
       "showSetup": "Exporting from KiCad?",
       "opening": "Opening board…",
+      "manufacturing": "Generating Gerbers and drill files with local KiCad…",
       "models": "Board geometry ready. Reading embedded 3D models…",
       "failed": "Unable to open this board.",
-      "localHint": "PCB files are processed in your browser. No plugin or upload needed. For 3D previews, use Tools → Collect and Embed 3D Models in KiCad 10, then save your PCB. Embedded STEP and static WRL models are supported. Native manufacturing files still require the plugin.",
+      "localHint": "PCB geometry and embedded models are read in your browser. Local Overprint also sends the PCB to its local KiCad runtime to generate Gerbers and drills automatically. Backplane PCBs require compatible Backplane KiCad. In the hosted app, manufacturing files require a KiCad plugin export.",
       "oneFile": "Choose one PCB or board export at a time."
     }
   }

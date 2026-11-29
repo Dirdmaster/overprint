@@ -127,11 +127,12 @@ export const placedPath = (path: string, { x, y, rotation }: Pick<InkPlacement, 
   }))))
 }
 
-type PanelInk = { placements: InkPlacement[]; biteHoles: string }
+type PanelInk = { placements: InkPlacement[]; biteHoles: string; warnings?: string[] }
 
 export const makeManufacturingZip = async (project: Composition, panelInk?: PanelInk) => {
   const fabrication = panelInk ? validateFabrication(project.board.fabrication) : prepareFabrication(project)
   const files: Record<string, Uint8Array> = Object.fromEntries(Object.entries(fabrication.files).map(([name, text]) => [name.slice(12), strToU8(text)]))
+  if (panelInk?.warnings?.length) files['PANEL_WARNINGS.txt'] = strToU8('Panel review findings (advisory)\n\n' + panelInk.warnings.map(warning => '- ' + warning).join('\n') + '\n')
   const placements = panelInk?.placements ?? [{ project, x: 0, y: 0, rotation: 0 }]
   const { x, y, width: w, height: h } = project.board.bounds
   const registration = colorRegistration(project.board)
@@ -200,6 +201,5 @@ export const makeManufacturingZip = async (project: Composition, panelInk?: Pane
   const zip = zipSync(Object.fromEntries(named.map(({ name, jlcName, bytes }) => [
     counts.get(jlcName) === 1 ? jlcName : name, bytes,
   ])))
-  if (zip.byteLength > 20_000_000) throw new Error('The generated ZIP exceeds the 20 MB upload limit.')
   return new Blob([new Uint8Array(zip)], { type: 'application/zip' })
 }

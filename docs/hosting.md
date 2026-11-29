@@ -121,3 +121,9 @@ Standalone checks exercise the built server under Bun and Node with a test-only 
 The installed Nitro 2.13.4 native Bun and Pages adapters buffer incoming bodies. Standalone uses the Node.js server. Pages uses a small entry wrapper for the upload and font endpoints; other routes still use Nitro. The shared relay uses Web Streams and Cloudflare's `FixedLengthStream` so JLCPCB receives a multipart Content-Length without collecting the whole ZIP. Redirects are handled manually and rejected; Workers does not implement `redirect: "error"`.
 
 References: [Pages configuration](https://developers.cloudflare.com/pages/functions/wrangler-configuration/), [Nitro Cloudflare deployment](https://nitro.build/deploy/providers/cloudflare), [FixedLengthStream](https://developers.cloudflare.com/workers/runtime-apis/streams/transformstream/#fixedlengthstream).
+
+## Native PCB manufacturing import
+
+Standalone Overprint can generate fabrication automatically from raw KiCad and Backplane PCBs. Install compatible KiCad and optionally set `NUXT_KICAD_CLI` to its `kicad-cli` executable. On macOS, discovery prefers the installed Backplane hub shim, then standard KiCad; other platforms use PATH. Backplane-format boards require compatible Backplane KiCad.
+
+`/api/kicad` GET probes capability; POST accepts a raw PCB only on the existing local peer/origin boundary, including an explicitly configured `NUXT_KIKIT_TRUSTED_ORIGIN` private HTTPS proxy. Do not expose native jobs through a public reverse proxy. Requests are capped at 25 MB, output at 15 MB, concurrency at two jobs and total request time at 60 seconds. Temporary input/output is removed after success, failure or cancellation. Proxy/request-body logging must remain disabled for PCB requests. Cloudflare Pages rejects these endpoints before reading request bodies.

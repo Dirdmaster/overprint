@@ -3,6 +3,8 @@ import type { PanelFrame, PanelEngine, SeparationMode, FiducialSide, PanelPlacem
 
 export type PanelCamJob = {
   engine?: PanelEngine
+  preview?: boolean
+  snapshot?: PanelCamResult
   frame?: PanelFrame
   padToMinimum?: boolean
   kikitTabCount?: number
@@ -25,12 +27,14 @@ export type PanelFiducials = {
   maskDiameter: number
 }
 export type PanelCamResult = {
+  warnings: string[]
   engine?: { name: string; version: string }
   outline: PanelRings
   localOutlines: PanelRings[]
   boardOutlines: PanelRings[]
   bites: Point[]
   scores: [Point, Point][]
+  cornerRoutingDiameter?: number | null
   biteDiameter: number
   fiducials: PanelFiducials
   bounds: [number, number, number, number]
@@ -123,11 +127,6 @@ const watchCancellation = (id: number, current: Worker) => {
       pending.clear()
     }
   }, 500))
-}
-
-export const preloadPanelCam = () => {
-  try { getRuntime().postMessage({ type: 'warmup' } satisfies PanelCamRequest) }
-  catch { /* A build reports unavailable workers through the normal preview error. */ }
 }
 
 export const buildPanelCam = (job: PanelCamJob, signal?: AbortSignal): Promise<PanelCamResult> => {

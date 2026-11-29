@@ -54,3 +54,20 @@ test('KiKit accepts an explicitly configured HTTPS preview only through a local 
   assert.equal(isLocalKiKitRequest(url, '127.0.0.1', 'https://attacker.example', false, trusted), false)
   assert.equal(isLocalKiKitRequest(url, '127.0.0.1', trusted), false)
 })
+
+test('native geometry preview needs no browser Python or Gerber dependency', { skip: !python }, async () => {
+  const [adapter, cam] = await Promise.all([
+    readFile(new URL('../../native/kikit/adapter.py', import.meta.url), 'utf8'),
+    readFile(new URL('../../app/utils/panel/panel_cam.py', import.meta.url), 'utf8'),
+  ])
+  const script = 'PANEL_GEOMETRY_ONLY = True\n' + cam + '\n' + adapter
+  const job = { mode: 'preview', sources: [{ name: 'Preview board', outline: rectangle(0) }],
+    placements: [{ source: 0, x: 7.5, y: 7.5, rotation: 0 }, { source: 0, x: 35, y: 7.5, rotation: 0 }],
+    frame: 'frame', gap: 2.5, rail: 5, separation: 'mousebites', copperLayers: 2, fiducialSide: 'none' }
+  const result = await runKiKit(python!, script, JSON.stringify(job)) as { engine: { name: string }; files: object; outline: number[][][]; bites: number[][] }
+  assert.equal(result.engine.name, 'kikit')
+  assert.deepEqual(result.files, {})
+  assert.ok(result.outline.length)
+  assert.ok(result.bites.length)
+  await assert.rejects(runKiKit(python!, script, JSON.stringify({ ...job, placements: [{ source: -1, x: 0, y: 0, rotation: 0 }] })), /Invalid source placement/)
+})

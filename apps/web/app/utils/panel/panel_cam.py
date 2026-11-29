@@ -3,21 +3,35 @@ from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from itertools import combinations, pairwise
+from itertools import combinations, tee
+try:
+    from itertools import pairwise
+except ImportError:  # KiCad 10 on macOS bundles Python 3.9.
+    def pairwise(iterable):
+        first, second = tee(iterable)
+        next(second, None)
+        return zip(first, second)
 from math import ceil, hypot, radians
 import re
 import warnings
 
-from gerbonara import ExcellonFile, GerberFile, MM
-from gerbonara.apertures import CircleAperture, ExcellonTool, PolygonAperture
-from gerbonara.cam import FileSettings
-from gerbonara.graphic_objects import Arc, Flash, Line
-from gerbonara import graphic_primitives as primitives
-from gerbonara.utils import UnknownStatementWarning, approximate_arc
+# Native geometry previews reuse the same routing code without loading Gerbonara.
+# Only the trusted server asset loader sets this flag; request JSON never does.
+if not globals().get("PANEL_GEOMETRY_ONLY", False):
+    from gerbonara import ExcellonFile, GerberFile, MM
+    from gerbonara.apertures import CircleAperture, ExcellonTool, PolygonAperture
+    from gerbonara.cam import FileSettings
+    from gerbonara.graphic_objects import Arc, Flash, Line
+    from gerbonara import graphic_primitives as primitives
+    from gerbonara.utils import UnknownStatementWarning, approximate_arc
 from shapely import affinity, build_area, get_coordinates, make_valid, set_precision
 from shapely.geometry import GeometryCollection, LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import nearest_points, polygonize_full, unary_union
 from shapely.strtree import STRtree
+
+class PanelManufacturingWarning(UserWarning):
+    """Advisory findings never prevent generating the requested panel files."""
+
 
 RESOLUTION = .000001
 ARC_ERROR = .002
@@ -31,7 +45,7 @@ BITE_CLEARANCE = .25
 FIDUCIAL_INSET = 3.85
 FIDUCIAL_COPPER_DIAMETER = 1.0
 FIDUCIAL_MASK_DIAMETER = 2.0
-SETTINGS = FileSettings(unit=MM, number_format=(4, 6))
+SETTINGS = None if globals().get("PANEL_GEOMETRY_ONLY", False) else FileSettings(unit=MM, number_format=(4, 6))
 PROFILE = "fabrication/Edge_Cuts.gbr"
 DRILL_ROLE = re.compile(r"TF\.FileFunction,(NonPlated|Plated),(\d+),(\d+),([A-Za-z]+)")
 
@@ -145,13 +159,19 @@ def load_source(data):
     # Never key by project identity: saved revisions can change independently.
     files = tuple(sorted(data["files"].items()))
     bounds = tuple((key, data["bounds"][key]) for key in ("x", "y", "width", "height"))
-    return _load_source_cached(files, bounds)
+    source, notices = _load_source_cached(files, bounds)
+    for notice in notices:
+        warnings.warn(f'{data.get("name", "PCB")}: {notice}', PanelManufacturingWarning)
+    return source
 
 
 @lru_cache(maxsize=10)
 def _load_source_cached(files, bounds):
     # Invalid sources are not cached: functools only stores successful returns.
-    return _read_source({"files": dict(files), "bounds": dict(bounds)})
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always", PanelManufacturingWarning)
+        source = _read_source({"files": dict(files), "bounds": dict(bounds)})
+    return source, tuple(str(notice.message) for notice in notices if issubclass(notice.category, PanelManufacturingWarning))
 
 
 def _read_source(data):
@@ -185,18 +205,18 @@ def _read_source(data):
     clear_limit = native_shape.buffer(.9)
     for name, layer in layers.items():
         if any(not obj.polarity_dark and not clear_limit.covers(footprint(obj)) for obj in layer.objects):
-            raise ValueError(f"{name}: a Gerber clear extends beyond the source PCB.")
+            warnings.warn(f"{name}: a Gerber clear extends beyond the source PCB and may affect neighboring copper.", PanelManufacturingWarning)
     # Include disconnected features outside the saved outline in the check.
     extents = [native_shape.bounds, *(shape.bounds for layer in (*copper, *drill_clearance)
                                       for shape in layer.shapes if not shape.is_empty)]
     x0, y0, x1, y1 = zip(*extents)
     workspace = box(min(x0), min(y0), max(x1), max(y1)).buffer(1)
-    copper_route = workspace.difference(native_shape.buffer(-BITE_CLEARANCE - 2 * ARC_ERROR))
+    copper_route = workspace.difference(native_shape.buffer(-BITE_CLEARANCE))
     if any(layer.hits(copper_route) for layer in copper):
-        raise ValueError("Copper crosses or is within 0.25 mm of the routed PCB edge. Move the copper inward.")
+        warnings.warn("Copper crosses or is within 0.25 mm of the routed PCB edge.", PanelManufacturingWarning)
     drill_route = workspace.difference(native_shape.buffer(-2 * ARC_ERROR))
     if any(layer.hits(drill_route) for layer in drill_clearance):
-        raise ValueError("A saved drill or slot touches a routed PCB edge. Edge-drilled boards require a separate fabrication workflow.")
+        warnings.warn("A saved drill or slot touches a routed PCB edge. Check the intended edge-drilling process.", PanelManufacturingWarning)
     return layers, drills, profile, [*copper, *drill_clearance]
 
 
@@ -569,7 +589,7 @@ def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
         pad_y = max(0, 70 - (bottom - top)) / 2
         outer = box(left - pad_x, top - pad_y, right + pad_x, bottom + pad_y)
         if max(right - left, bottom - top) > 475:
-            raise ValueError("V-cut panels must fit within 475 × 475 mm.")
+            warnings.warn("V-cut panels must fit within 475 × 475 mm.", PanelManufacturingWarning)
     if separation == "vcuts":
         cells = [box(*board.bounds) for board in boards]
         if any(a.intersection(b).area > ARC_ERROR ** 2 for a, b in combinations(cells, 2)):
@@ -655,7 +675,7 @@ def round_routing_corners(outline, placements, radius):
     return set_precision(result.difference(native_voids), RESOLUTION)
 
 
-def route_vcut_corners(outline, placements):
+def route_vcut_corners(outline, placements, tool_radius=.8):
     # V-scoring separates straight edges. Convex corners are CNC-routed, with
     # cutter overrun confined to sacrificial strips/rails, never the source PCB.
     # Enclosed native cutouts keep their own fabrication tooling.
@@ -669,7 +689,7 @@ def route_vcut_corners(outline, placements):
     reliefs = unary_union([box(*p.shape.bounds).difference(Polygon(p.shape.exterior)) for p in placements])
     if reliefs.is_empty:
         return outline
-    radius = .5
+    radius = tool_radius
     centers = set_precision(reliefs, 0).buffer(radius, quad_segs=32).difference(
         set_precision(boards, 0).buffer(radius, quad_segs=32))
     swept = set_precision(centers.buffer(radius, quad_segs=32), RESOLUTION).difference(boards, grid_size=RESOLUTION)
@@ -685,6 +705,32 @@ def route_vcut_corners(outline, placements):
     if routed.geom_type != "Polygon" or not routed.is_valid:
         raise ValueError("Corner routing splits the scored panel. Increase sacrificial strip spacing or add rails.")
     return set_precision(routed, 0).simplify(.0001, preserve_topology=True)
+
+
+def preferred_vcut_routing(outline, placements):
+    """Prefer a 1.6 mm cutter without resizing stock or changing any source PCB."""
+    fallback = None
+    construction_error = None
+    for radius in (.8, .5):
+        try:
+            candidate = route_vcut_corners(outline, placements, radius)
+        except ValueError as error:
+            construction_error = error
+            continue
+        try:
+            check_routing_access(candidate, placements, "vcuts", radius)
+        except ValueError as error:
+            fallback = (candidate, radius, error)
+            continue
+        if radius < .8:
+            warnings.warn("A 1.6 mm cutter does not fit these corner routes; the reliefs use a 1 mm cutter target.", PanelManufacturingWarning)
+        return candidate, radius
+    if fallback is None:
+        raise construction_error
+    candidate, radius, access_error = fallback
+    warnings.warn(f"A 1.6 mm cutter does not fit these corner routes. Exporting the available {2 * radius:g} mm cutter target with a routing-access warning.", PanelManufacturingWarning)
+    warnings.warn(str(access_error), PanelManufacturingWarning)
+    return candidate, radius
 
 
 def check_routing_access(outline, placements, separation, tool_radius=.5):
@@ -736,28 +782,30 @@ def score_lines(placements, bounds, bites=None, provided=None):
             elif abs(y0 - y1) < ARC_ERROR and abs(x0 - left) < ARC_ERROR and abs(x1 - right) < ARC_ERROR:
                 axis, value = 1, round(y0, 6)
             else:
-                raise ValueError("KiKit scores must span the whole panel in a straight line.")
+                warnings.warn("KiKit scores do not span the whole panel as straight horizontal or vertical lines.", PanelManufacturingWarning)
+                lines[(2, len(lines))] = line
+                continue
             lines[(axis, value)] = line
     for axis in (0, 1):
         positions = sorted(value for side, value in lines if side == axis)
         if any(b - a < 2 - ARC_ERROR for a, b in pairwise(positions)):
-            raise ValueError("Parallel V-cuts need at least 2 mm spacing.")
+            warnings.warn("Parallel V-cuts need at least 2 mm spacing.", PanelManufacturingWarning)
         if len(positions) > 25:
-            raise ValueError("Use at most 25 V-cut lines per direction.")
+            warnings.warn("Use at most 25 V-cut lines per direction.", PanelManufacturingWarning)
     for line in lines.values():
         for board in placements:
             if line.intersects(board.shape.buffer(-ARC_ERROR)):
-                raise ValueError(f"A full-length V-cut crosses {board.name}. Change placement or allowed edges.")
+                warnings.warn(f"A full-length V-cut crosses {board.name}.", PanelManufacturingWarning)
             local = affinity.scale(
                 affinity.rotate(affinity.translate(line, -board.x, -board.y), -board.angle, origin=(0, 0)),
                 yfact=-1, origin=(0, 0))
             clearance = local.buffer(.4 + ARC_ERROR, cap_style="square")
             if any(layer.hits(clearance) for layer in board.source[3]):
-                raise ValueError(f"A V-cut needs 0.4 mm copper and drill clearance on {board.name}.")
+                warnings.warn(f"A V-cut needs 0.4 mm copper and drill clearance on {board.name}.", PanelManufacturingWarning)
     return [lines[key] for key in sorted(lines)]
 
 
-def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame"):
+def fiducial_positions(outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame", mask_openings=()):
     if side == "none":
         return []
     if frame == "none":
@@ -789,8 +837,6 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=
                       (center_left, bottom - FIDUCIAL_INSET)]
     opening_radius = FIDUCIAL_MASK_DIAMETER / 2
     keepout = opening_radius + BITE_CLEARANCE + ARC_ERROR
-    prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
-    mask_openings = [ClearanceLayer(layers[f"fabrication/{prefix}_Mask.gbr"].objects) for prefix in prefixes]
     chosen = []
     for index, (x, y) in enumerate(points):
         # Search along the rail centerline if a full-panel score would clip
@@ -813,7 +859,19 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=
                 break
         else:
             raise ValueError("No clear fiducial position fits on the rail. Increase rail width or change the score lines.")
-    points = chosen
+    return chosen
+
+
+def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame", fixed_points=None):
+    if side == "none":
+        return []
+    prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
+    mask_openings = [ClearanceLayer(layers[f"fabrication/{prefix}_Mask.gbr"].objects) for prefix in prefixes]
+    points = fixed_points if fixed_points is not None else fiducial_positions(outline, bites, side, rail, scores, inner_bounds, frame, mask_openings)
+    if fixed_points is not None:
+        keepout = FIDUCIAL_MASK_DIAMETER / 2 + BITE_CLEARANCE + ARC_ERROR
+        if any(mask.hits(Point(x, -y).buffer(keepout)) for x, y in points for mask in mask_openings):
+            warnings.warn("A previewed fiducial overlaps a source mask opening.", PanelManufacturingWarning)
     for prefix in prefixes:
         mask = layers[f"fabrication/{prefix}_Mask.gbr"]
         for layer, diameter in ((layers[f"fabrication/{prefix}_Cu.gbr"], FIDUCIAL_COPPER_DIAMETER),
@@ -840,33 +898,37 @@ def checked_kikit_geometry(job, placements):
     if outline.is_empty or not outline.is_valid:
         raise ValueError("KiKit returned an invalid substrate.")
     if any(not outline.buffer(ARC_ERROR).covers(board.shape) for board in placements):
-        raise ValueError("KiKit routing removes material from a source PCB.")
+        warnings.warn("KiKit routing removes material from a source PCB.", PanelManufacturingWarning)
     for board in placements:
         native_voids = box(*board.shape.bounds).difference(board.shape).buffer(-ARC_ERROR)
         if not native_voids.is_empty and outline.intersection(native_voids).area > ARC_ERROR ** 2:
-            raise ValueError("KiKit filled a native PCB cutout or corner relief.")
+            warnings.warn("KiKit filled a native PCB cutout or corner relief.", PanelManufacturingWarning)
     bites = [Point(point) for point in geometry["bites"]]
     if any(not outline.buffer(ARC_ERROR).covers(point) or not all(board.clear(point) for board in placements) for point in bites):
-        raise ValueError("A KiKit mouse bite crosses source copper or a drill. Change the layout or tab count.")
+        warnings.warn("A KiKit mouse bite crosses source copper or a drill. Change the layout or tab count.", PanelManufacturingWarning)
     if any(board.shape.distance(point) < BITE_OFFSET - 2 * ARC_ERROR
            for point in bites for board in placements):
-        raise ValueError("KiKit mouse-bite centers must lie outside the source PCB, in the sacrificial tab.")
+        warnings.warn("KiKit mouse-bite centers must lie outside the source PCB, in the sacrificial tab.", PanelManufacturingWarning)
     bite_index = STRtree(bites)
     for index, point in enumerate(bites):
         if any(other != index for other in bite_index.query(
                 point, predicate="dwithin", distance=BITE_DIAMETER + BITE_MIN_WEB - ARC_ERROR)):
-            raise ValueError("KiKit mouse-bite holes leave less than 0.3 mm of material.")
+            warnings.warn("KiKit mouse-bite holes leave less than 0.3 mm of material.", PanelManufacturingWarning)
     scores = score_lines(placements, outline.bounds, provided=geometry["scores"])
     return outline, bites, scores
 
 
-def build_panel(job):
+def load_job_sources(job):
     sources = []
     for data in job["sources"]:
         try:
             sources.append(load_source(data))
         except Exception as error:
             raise ValueError(f'{data["name"]}: {error}') from error
+    return sources
+
+
+def panel_geometry(job, sources):
     placements = [
         Placement(sources[p["source"]], {**p, "name": f'{job["sources"][p["source"]]["name"]} (copy {i + 1})'})
         for i, p in enumerate(job["placements"])]
@@ -876,14 +938,30 @@ def build_panel(job):
     else:
         outline, bites = make_profile(placements, job["gap"], job["rail"], job.get("tabs"), separation)
         scores = score_lines(placements, outline.bounds, bites) if separation == "vcuts" else []
+    corner_routing_diameter = None
+    routing_radius = max(.5, job.get("routingRadius", 0))
     if separation == "vcuts":
-        outline = route_vcut_corners(outline, placements)
+        outline, routing_radius = preferred_vcut_routing(outline, placements)
+        corner_routing_diameter = 2 * routing_radius
     if scores:
         bites = []
-    routing_radius = max(.5, job.get("routingRadius", 0))
     if separation != "vcuts" and job.get("engine") != "kikit":
         outline = round_routing_corners(outline, placements, routing_radius)
-    check_routing_access(outline, placements, separation, .5 if separation == "vcuts" else routing_radius)
+    if separation != "vcuts":
+        try:
+            check_routing_access(outline, placements, separation, routing_radius)
+        except ValueError as error:
+            warnings.warn(str(error), PanelManufacturingWarning)
+    return placements, outline, bites, scores, corner_routing_diameter
+
+
+def _build_panel(job):
+    sources = load_job_sources(job)
+    if job.get("snapshot") is not None:
+        placements, outline, bites, scores, corner_routing_diameter = snapshot_geometry(job, sources)
+    else:
+        placements, outline, bites, scores, corner_routing_diameter = panel_geometry(job, sources)
+    separation = job.get("separation", "mousebites")
     layers, drills = {}, {}
     for index, placement in enumerate(placements):
         for name, data in placement.source[0].items():
@@ -905,7 +983,7 @@ def build_panel(job):
     x0, y0, x1, y1 = unary_union([board.shape for board in placements]).bounds
     gap = 2 if separation == "vcuts" else job["gap"]
     inner_bounds = (x0 - gap, y0 - gap, x1 + gap, y1 + gap)
-    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds, job.get("frame", "none") if job.get("engine") == "kikit" else "frame")
+    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds, job.get("frame", "none") if job.get("engine") == "kikit" else "frame", job.get("snapshot", {}).get("fiducials", {}).get("points"))
     outline_rings = rings(outline)
     aperture = CircleAperture(.05, unit=MM)
     layers[PROFILE] = GerberFile(
@@ -943,14 +1021,38 @@ def build_panel(job):
 
     files = {name: write_gerber(layer) for name, layer in layers.items()}
     if scores:
-        files[PROFILE] = "G04 V-CUT: full-panel straight score lines; closed contours are CNC routing*\n" + files[PROFILE]
+        files[PROFILE] = "G04 V-CUT: score lines; closed contours are CNC routing*\n" + files[PROFILE]
+    if corner_routing_diameter is not None:
+        files[PROFILE] = f"G04 Corner relief target cutter diameter {corner_routing_diameter:g} mm*\n" + files[PROFILE]
     for index, (role, drill) in enumerate(drills.items()):
         files[f"fabrication/drill-{index}.drl"] = (
             f"; #@! {role}\n" + drill.write_to_bytes(SETTINGS).decode() + "\n")
-    return {
-        "engine": {"name": "kikit", "version": job["geometry"]["version"]} if job.get("engine") == "kikit" else None,
+    result = geometry_result(job, sources, placements, outline, bites, scores, corner_routing_diameter, fiducials)
+    result["files"] = files
+    return result
+
+
+
+def build_panel(job):
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always", PanelManufacturingWarning)
+        result = _build_panel(job)
+    result["warnings"] = list(dict.fromkeys([
+        *job.get("geometry", {}).get("warnings", []),
+        *(str(notice.message) for notice in notices if issubclass(notice.category, PanelManufacturingWarning)),
+    ]))
+    return result
+
+
+def geometry_result(job, sources, placements, outline, bites, scores, corner_routing_diameter, fiducials):
+    outline_rings = rings(outline)
+    fiducial_side = job.get("fiducialSide", "none")
+    result = {
+        "engine": (job["snapshot"].get("engine") if job.get("snapshot") is not None
+                   else {"name": "kikit", "version": job["geometry"]["version"]}) if job.get("engine") == "kikit" else None,
         "outline": outline_rings,
         "biteDiameter": BITE_DIAMETER,
+        "cornerRoutingDiameter": corner_routing_diameter,
         "fiducials": {"points": fiducials, "side": fiducial_side,
                       "copperDiameter": FIDUCIAL_COPPER_DIAMETER, "maskDiameter": FIDUCIAL_MASK_DIAMETER},
         "bites": [list(p.coords[0]) for p in bites],
@@ -958,5 +1060,54 @@ def build_panel(job):
         "localOutlines": [rings(source[2]) for source in sources],
         "boardOutlines": [rings(p.shape) for p in placements],
         "bounds": list(outline.bounds),
-        "files": files,
+        "files": {},
     }
+    return result
+
+
+def snapshot_geometry(job, sources):
+    snapshot = job["snapshot"]
+    placements = [Placement(sources[p["source"]], {**p, "name": f'{job["sources"][p["source"]]["name"]} (copy {i + 1})'})
+                  for i, p in enumerate(job["placements"])]
+    if len(snapshot["localOutlines"]) != len(sources) or len(snapshot["boardOutlines"]) != len(placements):
+        raise ValueError("The panel preview no longer matches its source boards.")
+    for actual, expected in [*(zip((source[2] for source in sources), snapshot["localOutlines"])),
+                             *(zip((p.shape for p in placements), snapshot["boardOutlines"]))]:
+        shape = Polygon(expected[0], expected[1:])
+        if (not shape.is_valid or not actual.buffer(.01).covers(shape) or not shape.buffer(.01).covers(actual)):
+            raise ValueError("The PCB preview and fabrication outlines differ. Import matching board data and regenerate the panel.")
+    geometry = {"engine": "kikit", "version": (snapshot.get("engine") or {}).get("version", "browser"),
+                "outline": snapshot["outline"], "bites": snapshot["bites"], "scores": snapshot["scores"]}
+    outline, bites, scores = checked_kikit_geometry({"geometry": geometry}, placements)
+    if any(abs(a - b) > RESOLUTION for a, b in zip(outline.bounds, snapshot["bounds"])):
+        raise ValueError("The panel preview bounds are inconsistent.")
+    diameter = snapshot.get("cornerRoutingDiameter")
+    radius = diameter / 2 if diameter else max(.5, job.get("routingRadius", 0))
+    try:
+        check_routing_access(outline, placements, job.get("separation", "mousebites"), radius)
+    except ValueError as error:
+        warnings.warn(str(error), PanelManufacturingWarning)
+    return placements, outline, bites, scores, diameter
+
+
+def _build_panel_preview(job, sources=None):
+    sources = load_job_sources(job) if sources is None else sources
+    placements, outline, bites, scores, diameter = panel_geometry(job, sources)
+    side = job.get("fiducialSide", "none")
+    x0, y0, x1, y1 = unary_union([p.shape for p in placements]).bounds
+    gap = 2 if job.get("separation") == "vcuts" else job["gap"]
+    points = fiducial_positions(outline, bites, side, job["rail"], scores,
+                               (x0 - gap, y0 - gap, x1 + gap, y1 + gap),
+                               job.get("frame", "none") if job.get("engine") == "kikit" else "frame")
+    return geometry_result(job, sources, placements, outline, bites, scores, diameter, points)
+
+
+def build_panel_preview(job, sources=None):
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always", PanelManufacturingWarning)
+        result = _build_panel_preview(job, sources)
+    result["warnings"] = list(dict.fromkeys([
+        *job.get("geometry", {}).get("warnings", []),
+        *(str(notice.message) for notice in notices if issubclass(notice.category, PanelManufacturingWarning)),
+    ]))
+    return result

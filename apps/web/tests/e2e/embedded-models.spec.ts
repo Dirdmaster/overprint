@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/kicad', route => route.fulfill({ json: { available: false } }))
+})
+
 for (const failure of ['malformed', 'over-limit'] as const) test(`keeps the STEP preview usable when embedded WRL is ${failure}`, async ({ page }) => {
   const uploads: string[] = [], errors: string[] = []
   page.on('request', request => { if (request.method() !== 'GET') uploads.push(request.url()) })
