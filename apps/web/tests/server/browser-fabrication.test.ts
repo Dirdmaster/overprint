@@ -71,3 +71,17 @@ test('fabrication uses native layer attributes rather than filenames or Protel s
   assert.ok(fabrication.files['fabrication/PTH_1_4.drl'])
   assert.ok(fabrication.files['fabrication/NPTH_1_4.drl'])
 })
+
+test('a board without drilled holes keeps its valid empty drill program', () => {
+  for (const plating of ['MixedPlating', 'Plated', 'NonPlated']) {
+    const empty = `M48\n; #@! TF.FileFunction,${plating},1,2\nFMAT,2\nINCH\n%\nG90\nG05\nM30\n`
+    const [drill] = splitPlottedDrills(empty)
+    assert.ok(drill)
+    assert.equal(drill.role, plating === 'Plated' ? 'PTH_1_2' : 'NPTH_1_2')
+    assert.match(drill.text, /INCH\n%\nG90\nG05\nM30/)
+    const functions = ['Copper,L1,Top', 'Copper,L2,Bot', 'Soldermask,Top', 'Soldermask,Bot', 'Legend,Top', 'Legend,Bot', 'Profile,NP']
+    const output = Object.fromEntries(functions.map((role, i) => [`/output/gerbers/${i}.gbr`, `%TF.FileFunction,${role}*%\n%MOMM*%\nM02*\n`]))
+    output['/output/board.drl'] = empty
+    assert.equal(plottedFabrication(output).files[`fabrication/${drill.role}.drl`], drill.text)
+  }
+})

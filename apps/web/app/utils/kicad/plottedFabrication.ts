@@ -36,6 +36,13 @@ export const splitPlottedDrills = (raw: string): { role: string; text: string }[
     } else if (selected) blocks.get(selected)!.push(line)
     else common.push(line)
   }
+  // A PCB without drilled holes still has a valid native drill program.
+  // Keep it so downstream validation does not mistake it for missing data.
+  if (!tools.size) {
+    const plated = span[1] === 'Plated'
+    const role = `${plated ? 'PTH' : 'NPTH'}_${span[2]}_${span[3]}`
+    return [{ role, text: raw.replace(/TF\.FileFunction,[^\r\n]+/, `TF.FileFunction,${plated ? 'Plated' : 'NonPlated'},${span[2]},${span[3]},${plated ? 'PTH' : 'NPTH'}`) }]
+  }
   return [true, false].flatMap(plating => {
     const matching = [...tools].filter(([, tool]) => tool.plated === plating)
     if (!matching.length) return []

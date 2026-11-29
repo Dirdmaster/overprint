@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
+import { parseSExpr } from '../../app/utils/kicad/sexpr'
 
 const fixture = 'tests/fixtures/browser-import.kicad_pcb'
 const noGenerationService = async (page: Page) => {
@@ -153,4 +154,24 @@ test('Send ZIP plots in the browser and uploads only the manufacturing ZIP', asy
   await page.getByRole('dialog').getByRole('button', { name: 'Send ZIP', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Open JLCPCB', exact: true })).toBeVisible({ timeout: 30000 })
   expect(sent).toBe(true)
+})
+
+test('a PCB without drilled holes exports with the real browser plotter', async ({ page }) => {
+  await noGenerationService(page)
+  let source = readFileSync(fixture, 'utf8')
+  const pads: [number, number][] = []
+  parseSExpr(source, (node, start, end) => { if (node[0] === 'pad' && node[2] === 'thru_hole') pads.push([start, end]) })
+  for (const [start, end] of pads.sort((a, b) => b[0] - a[0])) source = source.slice(0, start) + source.slice(end)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import PCB', exact: true }).click()
+  await page.getByLabel('Choose board export').setInputFiles({ name: 'no-drills.kicad_pcb', mimeType: 'text/plain', buffer: Buffer.from(source) })
+  await expect(page.getByRole('img', { name: 'no-drills front board preview', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('dialog').getByRole('button', { name: 'Download ZIP', exact: true }).click()])
+  expect(unzipSync(readFileSync((await download.path())!))['Gerber_BoardOutlineLayer.GKO']).toBeDefined()
+  await page.getByRole('button', { name: 'Close export', exact: true }).click()
+  await page.getByRole('button', { name: 'Create panel', exact: true }).click()
+  await expect(page.getByRole('img', { name: 'Panel front preview', exact: true })).toBeVisible({ timeout: 40000 })
+  const [panel] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download ZIP', exact: true }).click()])
+  expect(unzipSync(readFileSync((await panel.path())!))['Gerber_BoardOutlineLayer.GKO']).toBeDefined()
 })
