@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  PANEL_FRAMES,
   FIDUCIAL_SIDES,
   SEPARATION_MODES,
   MAX_PANEL_COPIES,
@@ -28,7 +27,6 @@ const {
   error,
   fabricationError,
   engine,
-  frame,
   padToMinimum,
   gap,
   railWidth,
@@ -227,24 +225,10 @@ const showJlcExport = () => {
               {{ $t('panel.engineHint') }}
             </span>
           </label>
+          <p class="text-xs text-muted">{{ $t('panel.fullFrameHint') }}</p>
           <template v-if="engine === 'kikit'">
-            <label class="grid gap-1 text-sm">
-              {{ $t('panel.frame') }}
-              <select
-                v-model="frame"
-                class="rounded-md border border-line bg-surface p-2"
-              >
-                <option
-                  v-for="mode in PANEL_FRAMES"
-                  :key="mode"
-                  :value="mode"
-                >
-                  {{ $t(`panel.frameMode.${mode}`) }}
-                </option>
-              </select>
-            </label>
             <label
-              v-if="separation === 'vcuts' && frame !== 'none'"
+              v-if="separation === 'vcuts'"
               class="flex items-start gap-2 text-sm"
             >
               <input
@@ -289,10 +273,7 @@ const showJlcExport = () => {
               {{ $t('panel.vcutHint') }}
             </span>
           </label>
-          <label
-            v-if="engine !== 'kikit' || frame !== 'none'"
-            class="grid gap-1 text-sm"
-          >
+          <label class="grid gap-1 text-sm">
             {{ $t('panel.railWidth') }}
             <input
               v-model.number="railWidth"
@@ -332,10 +313,7 @@ const showJlcExport = () => {
             />
             <span class="text-xs text-muted">{{ $t('panel.routingRadiusHint') }}</span>
           </label>
-          <label
-            v-if="engine !== 'kikit' || frame !== 'none'"
-            class="grid gap-1 text-sm"
-          >
+          <label class="grid gap-1 text-sm">
             {{ $t('panel.fiducials') }}
             <select
               v-model="fiducialSide"

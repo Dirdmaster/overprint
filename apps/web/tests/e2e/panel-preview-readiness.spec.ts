@@ -16,7 +16,8 @@ test('new panels prefer available KiKit instead of the legacy padded generator',
     : route.fulfill({ status: 503, json: { statusMessage: 'Test generation unavailable' } }))
   await openPanel(page)
   await expect(page.getByRole('combobox', { name: /^Panel generator/ })).toHaveValue('kikit')
-  await expect(page.getByRole('combobox', { name: 'Panel frame', exact: true })).toHaveValue('none')
+  await expect(page.getByRole('combobox', { name: 'Panel frame', exact: true })).toHaveCount(0)
+  await expect(page.getByText('Full frame on all sides.', { exact: true })).toBeVisible()
 })
 
 test('pending generation never displays an invented panel or enables fabrication export', async ({ page }) => {

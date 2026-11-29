@@ -1,5 +1,6 @@
 import type { BoardPackage } from '../boardPackage'
 
+export const REQUIRED_PANEL_FRAME = 'frame' as const
 export const PANEL_FRAMES = ['none', 'railstb', 'railslr', 'frame'] as const
 export type PanelFrame = (typeof PANEL_FRAMES)[number]
 export const PANEL_ENGINES = ['browser', 'kikit'] as const

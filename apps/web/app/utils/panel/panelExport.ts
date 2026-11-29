@@ -2,12 +2,13 @@ import type { BoardPackage } from '../boardPackage'
 import { makeManufacturingZip, placedPath, prepareFabrication, type InkPlacement } from '../manufacturingZip'
 import type { Composition } from '../project'
 import { buildPanelCam, type PanelRings } from './panelCam'
-import { assertPanelSize, panelBounds, PANEL_RAIL, validPanelTabs, validRoutingRadius, validRailWidth, type PanelFrame, type PanelEngine, type SeparationMode, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
+import { assertPanelSize, panelBounds, REQUIRED_PANEL_FRAME, PANEL_RAIL, validPanelTabs, validRoutingRadius, validRailWidth, type PanelFrame, type PanelEngine, type SeparationMode, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
 
 const ringPath = (rings: PanelRings) => rings.map(ring => `M${ring.map(point => point.join(',')).join(' L')} Z`).join(' ')
 
 export const buildPanel = async (name: string, projects: Composition[], placements: PanelPlacement[], options: { engine?: PanelEngine; frame?: PanelFrame; padToMinimum?: boolean; kikitTabCount?: number; gap: number; railWidth?: number; separation?: SeparationMode; routingRadius?: number; fiducialSide?: FiducialSide; signal?: AbortSignal; tabs?: PanelTabs }) => {
-  const { engine = 'browser', frame = 'none', padToMinimum = false, kikitTabCount = 2, gap, separation = 'mousebites', railWidth = PANEL_RAIL, routingRadius = 0, fiducialSide = 'none', signal, tabs } = options
+  const { engine = 'browser', padToMinimum = false, kikitTabCount = 2, gap, separation = 'mousebites', railWidth = PANEL_RAIL, routingRadius = 0, fiducialSide = 'none', signal, tabs } = options
+  const frame = REQUIRED_PANEL_FRAME
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
   if (separation === 'mousebites' && !validRoutingRadius(routingRadius)) throw new Error('Choose a routing radius between 0 and 1 mm.')
   if (separation === 'mousebites' && tabs && !validPanelTabs(tabs)) throw new Error('Choose between one and four tabs per selected edge.')
