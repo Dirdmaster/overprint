@@ -1,4 +1,4 @@
-import { disposePanelCam, preloadPanelCam } from '~/utils/panel/panelCam'
+import { disposePanelCam } from '~/utils/panel/panelCam'
 import { buildPanel } from '~/utils/panel/panelExport'
 import {
   REQUIRED_PANEL_FRAME,
@@ -90,6 +90,7 @@ export const usePanelBuilder = () => {
   }
   const side = ref<'front' | 'back'>('front')
   const busy = ref(false)
+  const packaging = ref(false)
   const ready = ref(false)
   const error = ref('')
   type BuiltPreview = Awaited<ReturnType<typeof buildPanel>>
@@ -149,7 +150,7 @@ export const usePanelBuilder = () => {
   })
   const bounds = computed(() => displayed.value?.board.bounds ?? layout.value?.bounds)
   const canDownload = computed(() =>
-    !!preview.value && !checking.value && !busy.value && !pending.value
+    !!preview.value && !checking.value && !busy.value && !packaging.value && !pending.value
   )
   const report = (cause: unknown) => {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -279,7 +280,6 @@ export const usePanelBuilder = () => {
   }
 
   onMounted(async () => {
-    preloadPanelCam()
     try {
       const discoverEngine = async () => {
         try {
@@ -482,9 +482,17 @@ export const usePanelBuilder = () => {
 
   const exportSource = computed(() => {
     if (!canDownload.value || !preview.value) return
+    const current = preview.value
     return {
       filename: `${title.value.replace(/[^a-z0-9_-]+/gi, '-')}-panel.zip`,
-      prepareZip: preview.value.download,
+      prepareZip: async () => {
+        packaging.value = true
+        try { return await current.download() }
+        finally {
+          packaging.value = false
+          if (preview.value === current) preview.value = { ...current, warnings: current.getWarnings(), checksComplete: current.hasFabricationChecks() }
+        }
+      },
       panelDesignCount: designs.value.length,
     }
   })
@@ -510,7 +518,7 @@ export const usePanelBuilder = () => {
   return {
     adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
     fabricationError, engine, frame, padToMinimum, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
-    quantity, ready, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
+    quantity, ready, packaging, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
     savedPanels, selected, setPlacement, setQuantity, side, sources, stackupConfirmed, title, workspace,
     controlledTabs, optimizeTabs, tabEdges, tabCount, setTabOverride,
     applyRefresh, sourceChanged, latestSource

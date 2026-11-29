@@ -1048,7 +1048,8 @@ def geometry_result(job, sources, placements, outline, bites, scores, corner_rou
     outline_rings = rings(outline)
     fiducial_side = job.get("fiducialSide", "none")
     result = {
-        "engine": {"name": "kikit", "version": job["geometry"]["version"]} if job.get("engine") == "kikit" else None,
+        "engine": (job["snapshot"].get("engine") if job.get("snapshot") is not None
+                   else {"name": "kikit", "version": job["geometry"]["version"]}) if job.get("engine") == "kikit" else None,
         "outline": outline_rings,
         "biteDiameter": BITE_DIAMETER,
         "cornerRoutingDiameter": corner_routing_diameter,
@@ -1093,16 +1094,11 @@ def _build_panel_preview(job, sources=None):
     sources = load_job_sources(job) if sources is None else sources
     placements, outline, bites, scores, diameter = panel_geometry(job, sources)
     side = job.get("fiducialSide", "none")
-    mask_openings = []
-    if side != "none" and not globals().get("PANEL_GEOMETRY_ONLY", False):
-        prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
-        mask_openings = [ClearanceLayer(p.transform_cam(p.source[0][f"fabrication/{prefix}_Mask.gbr"]).objects)
-                         for p in placements for prefix in prefixes]
     x0, y0, x1, y1 = unary_union([p.shape for p in placements]).bounds
     gap = 2 if job.get("separation") == "vcuts" else job["gap"]
     points = fiducial_positions(outline, bites, side, job["rail"], scores,
                                (x0 - gap, y0 - gap, x1 + gap, y1 + gap),
-                               job.get("frame", "none") if job.get("engine") == "kikit" else "frame", mask_openings)
+                               job.get("frame", "none") if job.get("engine") == "kikit" else "frame")
     return geometry_result(job, sources, placements, outline, bites, scores, diameter, points)
 
 

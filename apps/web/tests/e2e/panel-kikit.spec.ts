@@ -131,7 +131,7 @@ for (const oldFrame of ['none', 'railstb']) {
     test.setTimeout(90000)
     test.skip(!process.env.OVERPRINT_KIKIT_TEST_PYTHON, 'Requires a local KiCad/KiKit installation.')
     const composition = readFileSync('tests/fixtures/panels/coupon-a.overprint', 'utf8')
-    const jobs: { frame: string; boards: number[][][][] }[] = []
+    const jobs: { frame: string; sources: { outline: number[][][] }[]; placements: { source: number; x: number }[] }[] = []
     page.on('request', request => {
       if (request.url().endsWith('/api/kikit') && request.method() === 'POST') jobs.push(request.postDataJSON())
     })
@@ -161,7 +161,8 @@ for (const oldFrame of ['none', 'railstb']) {
     expect(unzipSync(readFileSync((await (await event).path())!))['Gerber_BoardOutlineLayer.GKO']).toBeDefined()
     expect(jobs.length).toBeGreaterThan(0)
     expect(jobs.every(job => job.frame === 'frame')).toBe(true)
-    const leftEdges = jobs.at(-1)!.boards.map(board => Math.min(...board[0]!.map(point => point[0]!)))
+    const job = jobs.at(-1)!
+    const leftEdges = job.placements.map(placement => placement.x + Math.min(...job.sources[placement.source]!.outline[0]!.map(point => point[0]!)))
     expect(leftEdges).toEqual([0, 27.5])
   })
 }

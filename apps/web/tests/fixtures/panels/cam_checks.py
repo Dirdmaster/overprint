@@ -12,7 +12,7 @@ class PanelCamChecks(unittest.TestCase):
         board = json.loads(fixture_data)["board"]
         job = {"sources": [{"name": "Preview coupon", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
                "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
-               "gap": 2.5, "rail": 8, "copperLayers": 2}
+               "gap": 2.5, "rail": 8, "copperLayers": 2, "fiducialSide": "both"}
         with patch.object(Placement, "transform_cam", side_effect=AssertionError("premature fabrication transform")), patch.dict(globals(), {"write_gerber": lambda _: self.fail("premature Gerber output")}):
             preview = build_panel_preview(job)
         self.assertEqual(preview["files"], {})
@@ -21,6 +21,10 @@ class PanelCamChecks(unittest.TestCase):
         for key in ("outline", "bites", "scores", "bounds", "fiducials"):
             self.assertEqual(packaged[key], preview[key])
         self.assertIn(PROFILE, packaged["files"])
+        native_preview = {**preview, "engine": {"name": "kikit", "version": "snapshot-test"}}
+        native_package = build_panel({**job, "engine": "kikit", "snapshot": native_preview})
+        self.assertEqual(native_package["engine"], native_preview["engine"])
+        self.assertEqual(native_package["outline"], native_preview["outline"])
         changed = deepcopy(preview)
         changed["localOutlines"][0] = rings(box(0, 0, 1, 1))
         with self.assertRaisesRegex(ValueError, "preview and fabrication outlines differ"):

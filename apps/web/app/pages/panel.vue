@@ -40,6 +40,7 @@ const {
   openPanel,
   panelName,
   pending,
+  packaging,
   previewError,
   previewProjects,
   quantity,
@@ -68,7 +69,11 @@ const {
 } = usePanelBuilder()
 
 const previewProblem = computed(
-  () => fabricationError.value || layout.value?.error || previewError.value || error.value
+  () =>
+    fabricationError.value ||
+    layout.value?.error ||
+    previewError.value ||
+    (!displayed.value ? error.value : '')
 )
 
 const jlcExport = useTemplateRef('jlcExport')
@@ -490,6 +495,19 @@ const showJlcExport = () => {
         >
           {{ $t('panel.cornerRoutingTarget', { diameter: displayed.cornerRoutingDiameter }) }}
         </p>
+        <p
+          v-if="displayed && !displayed.checksComplete"
+          class="text-xs text-muted"
+        >
+          {{ $t('panel.geometryOnly') }}
+        </p>
+        <p
+          v-if="displayed && error"
+          role="alert"
+          class="text-sm"
+        >
+          {{ error }}
+        </p>
         <div
           v-if="displayed?.warnings.length"
           role="status"
@@ -569,7 +587,7 @@ const showJlcExport = () => {
               :disabled="!canDownload"
               @click="download"
             >
-              {{ $t('panel.downloadZip') }}
+              {{ packaging ? $t('panel.generatingPackage') : $t('panel.downloadZip') }}
             </button>
             <button
               class="header-action header-action-primary"

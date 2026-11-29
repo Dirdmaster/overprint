@@ -3,6 +3,8 @@ import type { PanelFrame, PanelEngine, SeparationMode, FiducialSide, PanelPlacem
 
 export type PanelCamJob = {
   engine?: PanelEngine
+  preview?: boolean
+  snapshot?: PanelCamResult
   frame?: PanelFrame
   padToMinimum?: boolean
   kikitTabCount?: number
@@ -125,11 +127,6 @@ const watchCancellation = (id: number, current: Worker) => {
       pending.clear()
     }
   }, 500))
-}
-
-export const preloadPanelCam = () => {
-  try { getRuntime().postMessage({ type: 'warmup' } satisfies PanelCamRequest) }
-  catch { /* A build reports unavailable workers through the normal preview error. */ }
 }
 
 export const buildPanelCam = (job: PanelCamJob, signal?: AbortSignal): Promise<PanelCamResult> => {

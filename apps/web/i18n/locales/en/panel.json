@@ -47,6 +47,8 @@
     "copy": "Save copy",
     "preview": "Panel preview",
     "warnings": "Panel warnings",
+    "geometryOnly": "Geometry preview. Manufacturing files and checks are generated when you export.",
+    "generatingPackage": "Generating package…",
     "warningsHint": "Review these findings. Export remains available.",
     "side": "Panel side",
     "front": "Front",
