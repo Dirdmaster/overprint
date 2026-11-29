@@ -12,6 +12,8 @@ Rear color PNGs face the back of the board, including pad and hole cutouts. The 
 
 Choose **New panel** from Projects or **Create panel** in the editor. Select saved Overprint projects that include Gerbers and drills. A single design uses a rows-and-columns grid. Mixed panels let you set each design’s quantity and adjust the position or quarter-turn rotation of each copy.
 
+![Full-frame panel with V-cut lines and rail fiducials](screenshots/panel-builder.png)
+
 The builder checks the copper layer count and asks you to confirm the other fabrication settings for mixed designs. It supports two- and four-layer boards, up to 36 copies and ten designs. It adds 5 mm rails and routed gaps from 2 to 5 mm, with at least two breakaway connections per board. Each perforated edge has five 0.60 mm nonplated holes with 0.95 mm center spacing (0.35 mm between hole edges on a straight edge). Clearance checks may reject boards with copper, drilled features, or unsafe tab positions at a routed edge. Color ink stays within the original boards.
 
 Set **Routing radius** to round inside corners in the routed profile. Panel routes use at least 0.5 mm inside radii, including legacy saved values of zero. A 1 mm radius models a 2 mm cutter. Both generators check the final profile against the selected circular cutter (at least 1 mm diameter; 1 mm for V-cut pockets) with 0.02 mm geometric tolerance and reject unreachable panel pockets or notches before preview/export. This is an explicit tooling assumption, not confirmation of the manufacturer’s chosen cutter or complete DFM approval. Existing enclosed PCB cutouts retain their source geometry and are excluded from this panel-routing check because they may use separate tooling.
