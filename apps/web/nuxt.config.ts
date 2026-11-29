@@ -33,6 +33,7 @@ export default defineNuxtConfig({
     } : {}),
   },
   runtimeConfig: {
+    kicadCli: '',
     kikitPython: '',
     kikitTrustedOrigin: '',
     kikitLocalDev: !target && process.env.OVERPRINT_LOCAL_DEV === '1',
