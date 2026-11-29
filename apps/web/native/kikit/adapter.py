@@ -127,7 +127,6 @@ def build(job):
 def build_preview(job):
     # Geometry only: native routing is shared with fabrication, while copper,
     # mask and drill processing is deferred until the user requests a package.
-    from shapely.geometry import Polygon
     sources_data = job.get("sources")
     placements_data = job.get("placements")
     if not isinstance(sources_data, list) or not 1 <= len(sources_data) <= 10:
@@ -139,9 +138,7 @@ def build_preview(job):
         paths = source.get("outline")
         if not isinstance(paths, list) or not paths:
             raise ValueError("Invalid source outline.")
-        shape = Polygon(paths[0], paths[1:])
-        if not shape.is_valid or shape.is_empty:
-            raise ValueError("Invalid source outline.")
+        shape = source_outline(paths)
         sources.append(({}, {}, shape, []))
     placements = []
     for placement in placements_data:

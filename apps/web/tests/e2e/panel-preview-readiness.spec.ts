@@ -82,7 +82,7 @@ test('legacy saved panels retain their browser geometry when KiKit becomes avail
   await expect(page.getByText('67.50 × 46.00 mm · 2 copies')).toBeVisible({ timeout: 40000 })
 })
 
-test('raw PCB panel shows missing fabrication instead of asking to add the selected project', async ({ page }) => {
+test('raw PCB panel previews without generating fabrication or requiring a local service', async ({ page }) => {
   await page.route('**/api/kicad', route => route.fulfill({ json: { available: false } }))
   await page.route('**/api/kikit', route => route.fulfill({ json: { available: false } }))
   await page.goto('/')
@@ -91,9 +91,8 @@ test('raw PCB panel shows missing fabrication instead of asking to add the selec
   await expect(page.getByRole('img', { name: 'browser-import front board preview' })).toBeVisible()
   await page.getByRole('button', { name: 'Create panel', exact: true }).click()
   const preview = page.getByRole('region', { name: 'Panel preview', exact: true })
-  await expect(preview.getByRole('alert')).toContainText('Gerbers and drill files')
+  await expect(preview.getByRole('img', { name: 'Panel front preview', exact: true })).toBeVisible({ timeout: 40000 })
   await expect(preview.getByText('Add a saved project to preview the panel.', { exact: true })).toHaveCount(0)
-  await expect(preview.getByRole('link', { name: '← Back to editor', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Send to JLCPCB', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Send to JLCPCB', exact: true })).toBeEnabled()
 })

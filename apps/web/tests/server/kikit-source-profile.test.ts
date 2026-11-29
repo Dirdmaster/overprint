@@ -5,6 +5,22 @@ import { runKiKit } from '../../server/utils/kikit.ts'
 
 const python = process.env.OVERPRINT_KIKIT_TEST_PYTHON
 
+test('geometry-only KiKit preview keeps cutouts listed before the outer contour', { skip: !python }, async () => {
+  const adapter = await readFile(new URL('../../native/kikit/adapter.py', import.meta.url), 'utf8')
+  const geometry = await readFile(new URL('../../app/utils/panel/panel_cam.py', import.meta.url), 'utf8')
+  const outline = [
+    [[10, 3], [14, 3], [14, 4], [10, 4], [10, 3]],
+    [[0, 0], [25, 0], [25, 44], [0, 44], [0, 0]],
+  ]
+  const result = await runKiKit(python!, 'PANEL_GEOMETRY_ONLY = True\n' + geometry + '\n' + adapter, JSON.stringify({
+    mode: 'preview', sources: [{ name: 'synthetic', outline }],
+    placements: [{ source: 0, x: 7.5, y: 7.5, rotation: 0 }],
+    frame: 'frame', gap: 2.5, rail: 5, separation: 'mousebites', routingRadius: .5, copperLayers: 2,
+  })) as { localOutlines: number[][][][]; files: Record<string, string> }
+  assert.equal(result.localOutlines[0]!.length, 2)
+  assert.deepEqual(result.files, {})
+})
+
 test('KiKit milling preserves narrow native slots and rejects disconnected native profiles', { skip: !python }, async () => {
   const script = await readFile(new URL('../../native/kikit/adapter.py', import.meta.url))
   const first = [

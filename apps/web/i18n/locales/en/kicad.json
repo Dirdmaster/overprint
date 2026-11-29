@@ -37,10 +37,10 @@
       "chooseExport": "Choose board export",
       "showSetup": "Exporting from KiCad?",
       "opening": "Opening board…",
-      "manufacturing": "Generating Gerbers and drill files with local KiCad…",
+      "manufacturing": "Generating Gerbers and drill files in your browser…",
       "models": "Board geometry ready. Reading embedded 3D models…",
       "failed": "Unable to open this board.",
-      "localHint": "PCB geometry and embedded models are read in your browser. Local Overprint also sends the PCB to its local KiCad runtime to generate Gerbers and drills automatically. Backplane PCBs require compatible Backplane KiCad. In the hosted app, manufacturing files require a KiCad plugin export.",
+      "localHint": "Your PCB stays in your browser and is saved with the project. Gerbers and drill files are generated only when you export.",
       "oneFile": "Choose one PCB or board export at a time."
     }
   }

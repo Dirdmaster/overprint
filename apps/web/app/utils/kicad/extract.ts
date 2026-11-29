@@ -31,7 +31,8 @@ const readBoard = (text: string): SExpr => {
 const extractGeometry = (board: SExpr, filename: string): BoardPackage => {
   const geometry = createBoardGeometry()
   collectBoardItems(board, geometry)
-  return geometry.finish(filename)
+  const copperLayers = children(child(board, 'layers')).filter(layer => /^(?:F|B|In\d+)\.Cu$/.test(atom(layer))).length
+  return { ...geometry.finish(filename), copperLayers }
 }
 
 /** Extract a saved PCB without dependencies on KiCad, network access, or DOM APIs. */

@@ -33,10 +33,10 @@ const showJlcExport = () => {
   if (!currentBoard) return
   jlcExport.value?.show({
     filename: `${currentBoard.name}-jlcpcb.zip`,
-    prepareZip: async () => {
-      if (!currentBoard.fabrication) {
+    prepareZip: async (signal) => {
+      if (!currentBoard.fabrication && !currentBoard.pcbSource) {
         throw new Error(
-          'This board has no native Gerbers or drill files. Export it with the current KiCad plugin before manufacturing.'
+          'Select the original PCB using Review PCB file update before exporting this older project.'
         )
       }
       const snapshot = JSON.parse(
@@ -50,7 +50,7 @@ const showJlcExport = () => {
           fabrication: components.value
         })
       ) as Composition
-      return makeManufacturingZip(snapshot)
+      return makeManufacturingZip(snapshot, undefined, signal)
     }
   })
 }

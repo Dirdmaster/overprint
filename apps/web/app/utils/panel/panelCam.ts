@@ -8,7 +8,7 @@ export type PanelCamJob = {
   frame?: PanelFrame
   padToMinimum?: boolean
   kikitTabCount?: number
-  sources: { name: string; bounds: BoardPackage['bounds']; files: Record<string, string> }[]
+  sources: { name: string; bounds: BoardPackage['bounds']; files?: Record<string, string>; outline?: PanelRings }[]
   placements: PanelPlacement[]
   gap: number
   rail: number

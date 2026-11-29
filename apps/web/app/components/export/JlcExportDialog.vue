@@ -4,7 +4,7 @@ import { useExportGuidePlayback } from '~/composables/export/useExportGuidePlayb
 import { uploadJlcZip } from '~/utils/jlcUpload'
 type ExportSource = {
   filename: string
-  prepareZip: () => Promise<Blob>
+  prepareZip: (signal?: AbortSignal) => Promise<Blob>
   panelDesignCount?: number
 }
 const source = shallowRef<ExportSource>()
@@ -82,7 +82,7 @@ const exportZip = async (send: boolean) => {
   const signal = controller.signal
   feedback.value = ''
   try {
-    const zip = await current.prepareZip()
+    const zip = await current.prepareZip(signal)
     signal.throwIfAborted()
     if (send) {
       progress.value = 'Uploading…'
@@ -125,7 +125,7 @@ const exportZip = async (send: boolean) => {
     }
   } catch (error) {
     feedback.value = signal.aborted
-      ? 'Upload cancelled.'
+      ? 'Export cancelled.'
       : error instanceof Error
         ? error.message
         : 'Could not create the ZIP.'

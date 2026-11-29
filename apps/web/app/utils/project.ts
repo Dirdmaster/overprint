@@ -6,6 +6,7 @@ import { readArtwork, artworkCount, MAX_ARTWORK_ITEMS, type Artwork } from './ar
 import { validateDrawing, renderDrawing } from './drawing'
 import { validateBoardModels } from './boardModels'
 import { validateFabrication } from './fabrication'
+import { validatePcbSource } from './pcbSource'
 import type { BoardPackage } from './boardPackage'
 import { isNativeSilk, nativeSilkId } from './nativeSilk'
 export type Composition = { version: 1; board: BoardPackage; artwork: Artwork[]; side: string; silk: boolean; mask: string; fabrication: boolean; palette?: PaletteColor[] }
@@ -90,4 +91,6 @@ export const validateProjectBoard = (b: BoardPackage): void => {
   if (b.browserImport !== undefined && (!b.browserImport || !Array.isArray(b.browserImport.warnings) || b.browserImport.warnings.length > 20 || !b.browserImport.warnings.every((warning: unknown) => typeof warning === 'string' && warning.length <= 500))) throw new Error('Invalid PCB import information.')
   if (b.models !== undefined) b.models = validateBoardModels(b.models)
   if (b.fabrication !== undefined) validateFabrication(b.fabrication)
+  if (b.pcbSource !== undefined) validatePcbSource(b.pcbSource)
+  if (b.copperLayers !== undefined && (!Number.isInteger(b.copperLayers) || b.copperLayers < 2 || b.copperLayers > 32 || b.copperLayers % 2)) throw new Error('Invalid board copper layer count.')
 }

@@ -1,6 +1,6 @@
 # Browser PCB import
 
-Drop a saved `.kicad_pcb` anywhere in the editor, or use **Import PCB → Choose file**. Geometry and model extraction runs in a dedicated Web Worker. Local Overprint automatically sends the raw PCB to its same-origin local server when a compatible KiCad CLI is available, attaching native Gerbers and drills to the imported project. The hosted Cloudflare app does not receive raw PCB files. Existing `.overprint-board` files still use the package reader.
+Drop a saved `.kicad_pcb` anywhere in the editor, or use **Import PCB → Choose file**. Geometry and model extraction runs in a dedicated Web Worker. The saved project retains the original PCB, compressed with its integrity hash and copper-layer count. No Gerbers or drills are generated during import or preview. The hosted app and local app use the same browser-only flow. Existing `.overprint-board` files still use the package reader.
 
 The extractor accepts the KiCad 6 through 10 S-expression format and emits the existing `BoardPackage`: millimetre bounds, closed outline and cutouts, drilled holes/slots, and front/back copper, mask openings, silkscreen and fabrication paths. Both sides keep KiCad's front coordinate system; the editor mirrors the back once. Spatially batched polygon unions preserve holes and separate connected objects for native ink editing. Complete shapes stay together so their holes survive batch boundaries. Curves use a 0.005 mm approximation tolerance. The native comparison fixture targets KiCad 10.
 
@@ -11,7 +11,7 @@ The browser also accepts Backplane KiCad PCB format `20261031`, verified with `1
 ## Limits
 
 - Outline endpoints within 0.01 mm are joined for the browser preview. Larger gaps and ambiguous joins stop import. This does not repair the source PCB.
-- Local Overprint automatically generates manufacturing files with its installed KiCad CLI. Backplane format `20261031` requires compatible Backplane KiCad; versions are never rewritten to force an older runtime to accept a PCB. Browser-only/hosted import retains editing and preview but requires a KiCad plugin export for manufacturing. A failed native export leaves the board usable and adds an import warning.
+- Manufacturing conversion runs only on **Download ZIP** or **Send ZIP**. It requires a secure, cross-origin isolated page with WebAssembly threads. Existing plugin-exported Gerbers and drills are reused without conversion.
 - External component model files are not read from your computer automatically. Use **Tools → Collect and Embed 3D Models** in KiCad 10 and save the PCB to include supported models. Missing or unsupported models are listed by reference.
 - Zone fills are read as saved, never recalculated. Unfilled zones produce an import note.
 - Project-dependent via tenting that is absent from the PCB defaults to tented, with an import note. Blind/buried drills and unused-pad-layer removal also have explicit notes.
@@ -47,10 +47,14 @@ Fixtures and native oracles are original synthetic shapes. `generate-embedded-mo
 
 The embedded-model browser tests exercise real conversion, 3D rendering, autosave and downloaded-project restoration. See [third-party notices](../THIRD_PARTY_NOTICES.md) for converter licenses and source provenance. Custom hosts must serve the generated `/model-converter/` assets; the standard dev and production build commands prepare them automatically.
 
-## Automatic native manufacturing files
+## Manufacturing files generated at export
 
-On import and **Update PCB**, local Overprint probes `/api/kicad` before sending the PCB. When available, KiCad exports enabled copper layers, both masks and silkscreens, Edge.Cuts, and separate plated/non-plated Excellon drills with routed slots. Both use the absolute board origin without mirroring. The saved project retains validated fabrication, so panel export needs no second import. Saved zone fills are used as provided; Overprint does not refill zones or repair the design.
+The original PCB supplies editing and panel-preview geometry directly. Only **Download ZIP** or **Send ZIP** loads the pinned KiCad WebAssembly plotter and produces copper, masks, silkscreens, Edge.Cuts and Excellon drills. This works on overprint.ink without a local KiCad installation or generation-server upload. Saved zone fills are used as provided; Overprint does not refill zones or repair the design.
 
-Set `NUXT_KICAD_CLI` to a compatible executable when needed. macOS checks the installed Backplane hub shim first, then standard KiCad. Other platforms use `kicad-cli` from PATH. The CLI must support the input PCB version and native Gerber/drill export commands.
+KiCad's native layer attributes identify generated files. Mixed-plating drills are split by their tool attributes while preserving units, coordinates, slots and routing. Native PCB coordinates are not mirrored during plotting. Existing plugin fabrication is used directly. Successful panel ZIPs are cached for the displayed geometry snapshot; editing settings or applying a source revision invalidates that snapshot.
 
-Native import accepts at most 25 MB, returns at most 15 MB of fabrication data, permits two simultaneous jobs and cancels after 60 seconds. Jobs use private temporary copies that are removed afterward. The source file is not changed. Closing the import cancels its request. Only loopback requests and the explicitly configured private HTTPS preview are accepted, using the existing `NUXT_KIKIT_TRUSTED_ORIGIN` setting. When using that preview, the file is processed on the machine hosting Overprint.
+For supported Backplane format `20261031`, a temporary plotting copy translates unit-scale footprint placement to KiCad 10 syntax. Every other source byte is preserved, and the original saved PCB is unchanged. Unknown formats or unsupported transforms are rejected rather than blindly downgraded.
+
+Older geometry-only projects can select their original PCB on the panel page. Overprint checks that its imported geometry matches the pinned project before attaching the source, preserving artwork and placements. In the editor, **Update PCB, keep artwork** offers the same import path with revision review.
+
+The plotter accepts at most 25 MB of source, returns at most 15 MB of manufacturing data and is cancelled after 60 seconds. The combined retained source and preview must fit the 15 MB board-package budget; optional component models may be omitted with a note. Plotter assets and license/source references are documented in [browser KiCad plotter provenance](../apps/web/vendor/kicad-wasm/README.md).
