@@ -27,9 +27,18 @@ export default defineEventHandler(async event => {
       if (bytes > MAX_KIKIT_BYTES) throw createError({ statusCode: 413, statusMessage: 'KiKit request exceeds 8 MB.' })
       chunks.push(Buffer.from(chunk))
     }
-    const script = await useStorage('assets:kikit').getItemRaw<string | Uint8Array>('adapter.py')
+    let script = await useStorage('assets:kikit').getItemRaw<string | Uint8Array>('adapter.py')
     if (!script) throw new Error('KiKit adapter is unavailable.')
-    return await runKiKit(kikitPython(useRuntimeConfig().kikitPython), script, Buffer.concat(chunks).toString('utf8'), controller.signal)
+    const input = Buffer.concat(chunks).toString('utf8')
+    let mode: unknown
+    try { mode = JSON.parse(input).mode } catch { throw createError({ statusCode: 400, statusMessage: 'Invalid KiKit request JSON.' }) }
+    if (mode === 'preview') {
+      const geometry = await useStorage('assets:panelGeometry').getItemRaw<string | Uint8Array>('panel_cam.py')
+      if (!geometry) throw new Error('Panel geometry engine is unavailable.')
+      const decode = (source: string | Uint8Array) => typeof source === 'string' ? source : new TextDecoder().decode(source)
+      script = 'PANEL_GEOMETRY_ONLY = True\n' + decode(geometry) + '\n' + decode(script)
+    } else if (mode !== undefined) throw createError({ statusCode: 400, statusMessage: 'Unknown KiKit request mode.' })
+    return await runKiKit(kikitPython(useRuntimeConfig().kikitPython), script, input, controller.signal)
   } catch (error) {
     if (timedOut) throw createError({ statusCode: 408, statusMessage: 'KiKit request exceeded 30 seconds.' })
     if (error && typeof error === 'object' && 'statusCode' in error) throw error

@@ -8,6 +8,24 @@ def layer(*statements):
 
 
 class PanelCamChecks(unittest.TestCase):
+    def test_geometry_preview_does_not_transform_or_write_manufacturing_files(self):
+        board = json.loads(fixture_data)["board"]
+        job = {"sources": [{"name": "Preview coupon", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+               "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+               "gap": 2.5, "rail": 8, "copperLayers": 2}
+        with patch.object(Placement, "transform_cam", side_effect=AssertionError("premature fabrication transform")), patch.dict(globals(), {"write_gerber": lambda _: self.fail("premature Gerber output")}):
+            preview = build_panel_preview(job)
+        self.assertEqual(preview["files"], {})
+        self.assertTrue(preview["outline"])
+        packaged = build_panel({**job, "snapshot": preview})
+        for key in ("outline", "bites", "scores", "bounds", "fiducials"):
+            self.assertEqual(packaged[key], preview[key])
+        self.assertIn(PROFILE, packaged["files"])
+        changed = deepcopy(preview)
+        changed["localOutlines"][0] = rings(box(0, 0, 1, 1))
+        with self.assertRaisesRegex(ValueError, "preview and fabrication outlines differ"):
+            build_panel({**job, "snapshot": changed})
+
     def test_repeated_previews_reuse_validated_sources_without_mutating_them(self):
         board = json.loads(fixture_data)["board"]
         files = deepcopy(board["fabrication"]["files"])

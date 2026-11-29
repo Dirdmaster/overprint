@@ -3,17 +3,27 @@ from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from itertools import combinations, pairwise
+from itertools import combinations, tee
+try:
+    from itertools import pairwise
+except ImportError:  # KiCad 10 on macOS bundles Python 3.9.
+    def pairwise(iterable):
+        first, second = tee(iterable)
+        next(second, None)
+        return zip(first, second)
 from math import ceil, hypot, radians
 import re
 import warnings
 
-from gerbonara import ExcellonFile, GerberFile, MM
-from gerbonara.apertures import CircleAperture, ExcellonTool, PolygonAperture
-from gerbonara.cam import FileSettings
-from gerbonara.graphic_objects import Arc, Flash, Line
-from gerbonara import graphic_primitives as primitives
-from gerbonara.utils import UnknownStatementWarning, approximate_arc
+# Native geometry previews reuse the same routing code without loading Gerbonara.
+# Only the trusted server asset loader sets this flag; request JSON never does.
+if not globals().get("PANEL_GEOMETRY_ONLY", False):
+    from gerbonara import ExcellonFile, GerberFile, MM
+    from gerbonara.apertures import CircleAperture, ExcellonTool, PolygonAperture
+    from gerbonara.cam import FileSettings
+    from gerbonara.graphic_objects import Arc, Flash, Line
+    from gerbonara import graphic_primitives as primitives
+    from gerbonara.utils import UnknownStatementWarning, approximate_arc
 from shapely import affinity, build_area, get_coordinates, make_valid, set_precision
 from shapely.geometry import GeometryCollection, LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import nearest_points, polygonize_full, unary_union
@@ -35,7 +45,7 @@ BITE_CLEARANCE = .25
 FIDUCIAL_INSET = 3.85
 FIDUCIAL_COPPER_DIAMETER = 1.0
 FIDUCIAL_MASK_DIAMETER = 2.0
-SETTINGS = FileSettings(unit=MM, number_format=(4, 6))
+SETTINGS = None if globals().get("PANEL_GEOMETRY_ONLY", False) else FileSettings(unit=MM, number_format=(4, 6))
 PROFILE = "fabrication/Edge_Cuts.gbr"
 DRILL_ROLE = re.compile(r"TF\.FileFunction,(NonPlated|Plated),(\d+),(\d+),([A-Za-z]+)")
 
@@ -795,7 +805,7 @@ def score_lines(placements, bounds, bites=None, provided=None):
     return [lines[key] for key in sorted(lines)]
 
 
-def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame"):
+def fiducial_positions(outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame", mask_openings=()):
     if side == "none":
         return []
     if frame == "none":
@@ -827,8 +837,6 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=
                       (center_left, bottom - FIDUCIAL_INSET)]
     opening_radius = FIDUCIAL_MASK_DIAMETER / 2
     keepout = opening_radius + BITE_CLEARANCE + ARC_ERROR
-    prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
-    mask_openings = [ClearanceLayer(layers[f"fabrication/{prefix}_Mask.gbr"].objects) for prefix in prefixes]
     chosen = []
     for index, (x, y) in enumerate(points):
         # Search along the rail centerline if a full-panel score would clip
@@ -851,7 +859,19 @@ def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=
                 break
         else:
             raise ValueError("No clear fiducial position fits on the rail. Increase rail width or change the score lines.")
-    points = chosen
+    return chosen
+
+
+def add_fiducials(layers, outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame", fixed_points=None):
+    if side == "none":
+        return []
+    prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
+    mask_openings = [ClearanceLayer(layers[f"fabrication/{prefix}_Mask.gbr"].objects) for prefix in prefixes]
+    points = fixed_points if fixed_points is not None else fiducial_positions(outline, bites, side, rail, scores, inner_bounds, frame, mask_openings)
+    if fixed_points is not None:
+        keepout = FIDUCIAL_MASK_DIAMETER / 2 + BITE_CLEARANCE + ARC_ERROR
+        if any(mask.hits(Point(x, -y).buffer(keepout)) for x, y in points for mask in mask_openings):
+            warnings.warn("A previewed fiducial overlaps a source mask opening.", PanelManufacturingWarning)
     for prefix in prefixes:
         mask = layers[f"fabrication/{prefix}_Mask.gbr"]
         for layer, diameter in ((layers[f"fabrication/{prefix}_Cu.gbr"], FIDUCIAL_COPPER_DIAMETER),
@@ -898,13 +918,17 @@ def checked_kikit_geometry(job, placements):
     return outline, bites, scores
 
 
-def _build_panel(job):
+def load_job_sources(job):
     sources = []
     for data in job["sources"]:
         try:
             sources.append(load_source(data))
         except Exception as error:
             raise ValueError(f'{data["name"]}: {error}') from error
+    return sources
+
+
+def panel_geometry(job, sources):
     placements = [
         Placement(sources[p["source"]], {**p, "name": f'{job["sources"][p["source"]]["name"]} (copy {i + 1})'})
         for i, p in enumerate(job["placements"])]
@@ -928,6 +952,16 @@ def _build_panel(job):
             check_routing_access(outline, placements, separation, routing_radius)
         except ValueError as error:
             warnings.warn(str(error), PanelManufacturingWarning)
+    return placements, outline, bites, scores, corner_routing_diameter
+
+
+def _build_panel(job):
+    sources = load_job_sources(job)
+    if job.get("snapshot") is not None:
+        placements, outline, bites, scores, corner_routing_diameter = snapshot_geometry(job, sources)
+    else:
+        placements, outline, bites, scores, corner_routing_diameter = panel_geometry(job, sources)
+    separation = job.get("separation", "mousebites")
     layers, drills = {}, {}
     for index, placement in enumerate(placements):
         for name, data in placement.source[0].items():
@@ -949,7 +983,7 @@ def _build_panel(job):
     x0, y0, x1, y1 = unary_union([board.shape for board in placements]).bounds
     gap = 2 if separation == "vcuts" else job["gap"]
     inner_bounds = (x0 - gap, y0 - gap, x1 + gap, y1 + gap)
-    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds, job.get("frame", "none") if job.get("engine") == "kikit" else "frame")
+    fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds, job.get("frame", "none") if job.get("engine") == "kikit" else "frame", job.get("snapshot", {}).get("fiducials", {}).get("points"))
     outline_rings = rings(outline)
     aperture = CircleAperture(.05, unit=MM)
     layers[PROFILE] = GerberFile(
@@ -993,7 +1027,27 @@ def _build_panel(job):
     for index, (role, drill) in enumerate(drills.items()):
         files[f"fabrication/drill-{index}.drl"] = (
             f"; #@! {role}\n" + drill.write_to_bytes(SETTINGS).decode() + "\n")
-    return {
+    result = geometry_result(job, sources, placements, outline, bites, scores, corner_routing_diameter, fiducials)
+    result["files"] = files
+    return result
+
+
+
+def build_panel(job):
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always", PanelManufacturingWarning)
+        result = _build_panel(job)
+    result["warnings"] = list(dict.fromkeys([
+        *job.get("geometry", {}).get("warnings", []),
+        *(str(notice.message) for notice in notices if issubclass(notice.category, PanelManufacturingWarning)),
+    ]))
+    return result
+
+
+def geometry_result(job, sources, placements, outline, bites, scores, corner_routing_diameter, fiducials):
+    outline_rings = rings(outline)
+    fiducial_side = job.get("fiducialSide", "none")
+    result = {
         "engine": {"name": "kikit", "version": job["geometry"]["version"]} if job.get("engine") == "kikit" else None,
         "outline": outline_rings,
         "biteDiameter": BITE_DIAMETER,
@@ -1005,14 +1059,57 @@ def _build_panel(job):
         "localOutlines": [rings(source[2]) for source in sources],
         "boardOutlines": [rings(p.shape) for p in placements],
         "bounds": list(outline.bounds),
-        "files": files,
+        "files": {},
     }
+    return result
 
 
-def build_panel(job):
+def snapshot_geometry(job, sources):
+    snapshot = job["snapshot"]
+    placements = [Placement(sources[p["source"]], {**p, "name": f'{job["sources"][p["source"]]["name"]} (copy {i + 1})'})
+                  for i, p in enumerate(job["placements"])]
+    if len(snapshot["localOutlines"]) != len(sources) or len(snapshot["boardOutlines"]) != len(placements):
+        raise ValueError("The panel preview no longer matches its source boards.")
+    for actual, expected in [*(zip((source[2] for source in sources), snapshot["localOutlines"])),
+                             *(zip((p.shape for p in placements), snapshot["boardOutlines"]))]:
+        shape = Polygon(expected[0], expected[1:])
+        if (not shape.is_valid or not actual.buffer(.01).covers(shape) or not shape.buffer(.01).covers(actual)):
+            raise ValueError("The PCB preview and fabrication outlines differ. Import matching board data and regenerate the panel.")
+    geometry = {"engine": "kikit", "version": (snapshot.get("engine") or {}).get("version", "browser"),
+                "outline": snapshot["outline"], "bites": snapshot["bites"], "scores": snapshot["scores"]}
+    outline, bites, scores = checked_kikit_geometry({"geometry": geometry}, placements)
+    if any(abs(a - b) > RESOLUTION for a, b in zip(outline.bounds, snapshot["bounds"])):
+        raise ValueError("The panel preview bounds are inconsistent.")
+    diameter = snapshot.get("cornerRoutingDiameter")
+    radius = diameter / 2 if diameter else max(.5, job.get("routingRadius", 0))
+    try:
+        check_routing_access(outline, placements, job.get("separation", "mousebites"), radius)
+    except ValueError as error:
+        warnings.warn(str(error), PanelManufacturingWarning)
+    return placements, outline, bites, scores, diameter
+
+
+def _build_panel_preview(job, sources=None):
+    sources = load_job_sources(job) if sources is None else sources
+    placements, outline, bites, scores, diameter = panel_geometry(job, sources)
+    side = job.get("fiducialSide", "none")
+    mask_openings = []
+    if side != "none" and not globals().get("PANEL_GEOMETRY_ONLY", False):
+        prefixes = {"front": ("F",), "back": ("B",), "both": ("F", "B")}[side]
+        mask_openings = [ClearanceLayer(p.transform_cam(p.source[0][f"fabrication/{prefix}_Mask.gbr"]).objects)
+                         for p in placements for prefix in prefixes]
+    x0, y0, x1, y1 = unary_union([p.shape for p in placements]).bounds
+    gap = 2 if job.get("separation") == "vcuts" else job["gap"]
+    points = fiducial_positions(outline, bites, side, job["rail"], scores,
+                               (x0 - gap, y0 - gap, x1 + gap, y1 + gap),
+                               job.get("frame", "none") if job.get("engine") == "kikit" else "frame", mask_openings)
+    return geometry_result(job, sources, placements, outline, bites, scores, diameter, points)
+
+
+def build_panel_preview(job, sources=None):
     with warnings.catch_warnings(record=True) as notices:
         warnings.simplefilter("always", PanelManufacturingWarning)
-        result = _build_panel(job)
+        result = _build_panel_preview(job, sources)
     result["warnings"] = list(dict.fromkeys([
         *job.get("geometry", {}).get("warnings", []),
         *(str(notice.message) for notice in notices if issubclass(notice.category, PanelManufacturingWarning)),
