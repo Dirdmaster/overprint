@@ -484,6 +484,12 @@ const showJlcExport = () => {
         >
           {{ $t('panel.generatedBy', { version: displayed.engine.version }) }}
         </p>
+        <p
+          v-if="displayed?.cornerRoutingDiameter"
+          class="text-xs text-muted"
+        >
+          {{ $t('panel.cornerRoutingTarget', { diameter: displayed.cornerRoutingDiameter }) }}
+        </p>
         <div
           v-if="displayed?.warnings.length"
           role="status"

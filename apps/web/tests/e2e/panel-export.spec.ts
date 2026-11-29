@@ -443,6 +443,8 @@ test('routes native corner reliefs in V-cut panels without mouse-bite drills', a
   await download.click()
   const files = unzipSync(readFileSync((await (await event).path())!))
   expect(files['V_Cuts.gbr']).toBeDefined()
+  await expect(page.getByText('Corner routing target: Ø1.6 mm cutter', { exact: true })).toBeVisible()
+  expect(strFromU8(files['Gerber_BoardOutlineLayer.GKO']!)).toContain('Corner relief target cutter diameter 1.6 mm')
   expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).not.toContain('C0000.600000')
   await page.getByLabel('Separation method').selectOption('mousebites')
   await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: camResultTimeout })

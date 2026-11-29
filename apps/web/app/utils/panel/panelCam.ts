@@ -32,6 +32,7 @@ export type PanelCamResult = {
   boardOutlines: PanelRings[]
   bites: Point[]
   scores: [Point, Point][]
+  cornerRoutingDiameter?: number | null
   biteDiameter: number
   fiducials: PanelFiducials
   bounds: [number, number, number, number]

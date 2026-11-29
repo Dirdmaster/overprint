@@ -267,6 +267,9 @@ class PanelCamChecks(unittest.TestCase):
                     result = build_panel(job)
                     routed = Polygon(result["outline"][0], result["outline"][1:])
                     self.assertEqual(result["bites"], [])
+                    self.assertEqual(result["cornerRoutingDiameter"], 1.6)
+                    self.assertEqual(tuple(routed.bounds), tuple(profile.bounds))
+                    check_routing_access(routed, boards, "vcuts", .8)
                     self.assertEqual(len(result["scores"]), 6)
                     for board in boards:
                         self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
@@ -276,6 +279,25 @@ class PanelCamChecks(unittest.TestCase):
                     self.assertGreater(profile.difference(routed).area, .1)
                     exported = read_gerber(PROFILE, result["files"][PROFILE])
                     self.assertTrue(any(isinstance(obj, Line) for obj in exported.objects))
+
+    def test_preferred_corner_routing_falls_back_for_a_narrow_native_notch(self):
+        native = box(0, 0, 25, 44).difference(LineString([(12.5, -2), (12.5, 3)]).buffer(.6, quad_segs=32))
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": "Notched board", "x": 0, "y": 0, "rotation": 0})]
+        profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+        with self.assertWarnsRegex(PanelManufacturingWarning, "1.6 mm cutter does not fit"):
+            routed, radius = preferred_vcut_routing(profile, boards)
+        self.assertEqual(radius, .5)
+        self.assertEqual(routed.bounds, profile.bounds)
+        self.assertLess(routed.intersection(box(*native.bounds)).symmetric_difference(native).area, ARC_ERROR)
+        check_routing_access(routed, boards, "vcuts", .5)
+        with patch.dict(globals(), {"load_source": lambda _: source}):
+            result = build_panel({"sources": [{"name": "Notched board"}],
+                                  "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                                  "gap": 2, "rail": 5, "copperLayers": 2, "separation": "vcuts"})
+        self.assertEqual(result["cornerRoutingDiameter"], 1)
+        self.assertTrue(any("1.6 mm cutter does not fit" in warning for warning in result["warnings"]))
+        self.assertIn("Corner relief target cutter diameter 1 mm", result["files"][PROFILE])
 
     def test_native_vcut_construction_seams_do_not_become_milling_slots(self):
         native = set_precision(box(2, 2, 23, 42).buffer(2, quad_segs=18), RESOLUTION)

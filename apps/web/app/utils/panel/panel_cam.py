@@ -665,7 +665,7 @@ def round_routing_corners(outline, placements, radius):
     return set_precision(result.difference(native_voids), RESOLUTION)
 
 
-def route_vcut_corners(outline, placements):
+def route_vcut_corners(outline, placements, tool_radius=.8):
     # V-scoring separates straight edges. Convex corners are CNC-routed, with
     # cutter overrun confined to sacrificial strips/rails, never the source PCB.
     # Enclosed native cutouts keep their own fabrication tooling.
@@ -679,7 +679,7 @@ def route_vcut_corners(outline, placements):
     reliefs = unary_union([box(*p.shape.bounds).difference(Polygon(p.shape.exterior)) for p in placements])
     if reliefs.is_empty:
         return outline
-    radius = .5
+    radius = tool_radius
     centers = set_precision(reliefs, 0).buffer(radius, quad_segs=32).difference(
         set_precision(boards, 0).buffer(radius, quad_segs=32))
     swept = set_precision(centers.buffer(radius, quad_segs=32), RESOLUTION).difference(boards, grid_size=RESOLUTION)
@@ -695,6 +695,32 @@ def route_vcut_corners(outline, placements):
     if routed.geom_type != "Polygon" or not routed.is_valid:
         raise ValueError("Corner routing splits the scored panel. Increase sacrificial strip spacing or add rails.")
     return set_precision(routed, 0).simplify(.0001, preserve_topology=True)
+
+
+def preferred_vcut_routing(outline, placements):
+    """Prefer a 1.6 mm cutter without resizing stock or changing any source PCB."""
+    fallback = None
+    construction_error = None
+    for radius in (.8, .5):
+        try:
+            candidate = route_vcut_corners(outline, placements, radius)
+        except ValueError as error:
+            construction_error = error
+            continue
+        try:
+            check_routing_access(candidate, placements, "vcuts", radius)
+        except ValueError as error:
+            fallback = (candidate, radius, error)
+            continue
+        if radius < .8:
+            warnings.warn("A 1.6 mm cutter does not fit these corner routes; the reliefs use a 1 mm cutter target.", PanelManufacturingWarning)
+        return candidate, radius
+    if fallback is None:
+        raise construction_error
+    candidate, radius, access_error = fallback
+    warnings.warn(f"A 1.6 mm cutter does not fit these corner routes. Exporting the available {2 * radius:g} mm cutter target with a routing-access warning.", PanelManufacturingWarning)
+    warnings.warn(str(access_error), PanelManufacturingWarning)
+    return candidate, radius
 
 
 def check_routing_access(outline, placements, separation, tool_radius=.5):
@@ -888,17 +914,20 @@ def _build_panel(job):
     else:
         outline, bites = make_profile(placements, job["gap"], job["rail"], job.get("tabs"), separation)
         scores = score_lines(placements, outline.bounds, bites) if separation == "vcuts" else []
+    corner_routing_diameter = None
+    routing_radius = max(.5, job.get("routingRadius", 0))
     if separation == "vcuts":
-        outline = route_vcut_corners(outline, placements)
+        outline, routing_radius = preferred_vcut_routing(outline, placements)
+        corner_routing_diameter = 2 * routing_radius
     if scores:
         bites = []
-    routing_radius = max(.5, job.get("routingRadius", 0))
     if separation != "vcuts" and job.get("engine") != "kikit":
         outline = round_routing_corners(outline, placements, routing_radius)
-    try:
-        check_routing_access(outline, placements, separation, .5 if separation == "vcuts" else routing_radius)
-    except ValueError as error:
-        warnings.warn(str(error), PanelManufacturingWarning)
+    if separation != "vcuts":
+        try:
+            check_routing_access(outline, placements, separation, routing_radius)
+        except ValueError as error:
+            warnings.warn(str(error), PanelManufacturingWarning)
     layers, drills = {}, {}
     for index, placement in enumerate(placements):
         for name, data in placement.source[0].items():
@@ -959,6 +988,8 @@ def _build_panel(job):
     files = {name: write_gerber(layer) for name, layer in layers.items()}
     if scores:
         files[PROFILE] = "G04 V-CUT: score lines; closed contours are CNC routing*\n" + files[PROFILE]
+    if corner_routing_diameter is not None:
+        files[PROFILE] = f"G04 Corner relief target cutter diameter {corner_routing_diameter:g} mm*\n" + files[PROFILE]
     for index, (role, drill) in enumerate(drills.items()):
         files[f"fabrication/drill-{index}.drl"] = (
             f"; #@! {role}\n" + drill.write_to_bytes(SETTINGS).decode() + "\n")
@@ -966,6 +997,7 @@ def _build_panel(job):
         "engine": {"name": "kikit", "version": job["geometry"]["version"]} if job.get("engine") == "kikit" else None,
         "outline": outline_rings,
         "biteDiameter": BITE_DIAMETER,
+        "cornerRoutingDiameter": corner_routing_diameter,
         "fiducials": {"points": fiducials, "side": fiducial_side,
                       "copperDiameter": FIDUCIAL_COPPER_DIAMETER, "maskDiameter": FIDUCIAL_MASK_DIAMETER},
         "bites": [list(p.coords[0]) for p in bites],
