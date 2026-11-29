@@ -25,6 +25,7 @@ export type PanelFiducials = {
   maskDiameter: number
 }
 export type PanelCamResult = {
+  warnings: string[]
   engine?: { name: string; version: string }
   outline: PanelRings
   localOutlines: PanelRings[]

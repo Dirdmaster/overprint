@@ -14,9 +14,9 @@ Choose **New panel** from Projects or **Create panel** in the editor. Select sav
 
 ![Full-frame panel with V-cut lines and rail fiducials](screenshots/panel-builder.png)
 
-The builder checks the copper layer count and asks you to confirm the other fabrication settings for mixed designs. It supports two- and four-layer boards, up to 36 copies and ten designs. It adds 5 mm rails and routed gaps from 2 to 5 mm, with at least two breakaway connections per board. Each perforated edge has five 0.60 mm nonplated holes with 0.95 mm center spacing (0.35 mm between hole edges on a straight edge). Clearance checks may reject boards with copper, drilled features, or unsafe tab positions at a routed edge. Color ink stays within the original boards.
+The builder checks the copper layer count and offers an optional confirmation of the other fabrication settings for mixed designs. It supports two- and four-layer boards, up to 36 copies and ten designs. It adds 5 mm rails and routed gaps from 2 to 5 mm, with at least two breakaway connections per board. Each perforated edge has five 0.60 mm nonplated holes with 0.95 mm center spacing (0.35 mm between hole edges on a straight edge). Copper/drill clearance and generated-feature findings are advisory. They appear in the preview and PANEL_WARNINGS.txt inside the ZIP, and do not disable Download or Send. Color ink stays within the original boards.
 
-Set **Routing radius** to round inside corners in the routed profile. Panel routes use at least 0.5 mm inside radii, including legacy saved values of zero. A 1 mm radius models a 2 mm cutter. Both generators check the final profile against the selected circular cutter (at least 1 mm diameter; 1 mm for V-cut pockets) with 0.02 mm geometric tolerance and reject unreachable panel pockets or notches before preview/export. This is an explicit tooling assumption, not confirmation of the manufacturer’s chosen cutter or complete DFM approval. Existing enclosed PCB cutouts retain their source geometry and are excluded from this panel-routing check because they may use separate tooling.
+Set **Routing radius** to round inside corners in the routed profile. Panel routes use at least 0.5 mm inside radii, including legacy saved values of zero. A 1 mm radius models a 2 mm cutter. Both generators check the final profile against the selected circular cutter (at least 1 mm diameter; 1 mm for V-cut pockets) with 0.02 mm geometric tolerance and report unreachable panel pockets or notches as exportable warnings. This is an explicit tooling assumption, not confirmation of the manufacturer’s chosen cutter or complete DFM approval. Existing enclosed PCB cutouts retain their source geometry and are excluded from this panel-routing check because they may use separate tooling.
 
 Use **Rail fiducials** to add three 1 mm copper dots with 2 mm solder-mask openings on the front, back, or both sides. The marks sit on the frame. Use 8 mm or wider rails to center them across the rail width and offset one mark for orientation.
 
@@ -37,7 +37,9 @@ Choose **Send to JLCPCB**, then **Send ZIP** to upload the panel and open its qu
 | Color resolution | 1200 DPI |
 | Single image | 8192 pixels per axis or 40 megapixels; larger boards use adjacent tiles |
 | Total color image area | 256 megapixels per side |
-| Manufacturing ZIP / saved project | 20 MB each |
+| Saved project | 20 MB |
+| JLCPCB ZIP upload | 20 MB |
+| Local ZIP download | No JLC upload-size restriction |
 | SVG artwork | 2 MB per graphic, 100 graphics |
 | Component models | 8 MB uncompressed |
 | Undo history | 50 edits, current session only |
@@ -61,9 +63,9 @@ This requires the local standalone/dev server and a Python interpreter that can 
 
 Run real-engine integration checks with `OVERPRINT_KIKIT_TEST_PYTHON` set to that interpreter. Ordinary CI runs the browser engine and transport checks without requiring a system KiCad installation.
 
-All panels use a **full frame on all four sides**, with adjustable frame width. This applies to both generators, both separation modes, and exports. Saved frameless or two-rail layouts reopen with a full frame while preserving their PCB placements and rotations. Use **Tabs per facing edge** for KiKit's fixed tab placement; its positions are checked against saved copper and drills. A conflicting layout is rejected rather than silently moved or exported. Source slots, holes and corner reliefs are restored after KiKit's milling fillets. Mouse-bite centers sit 0.28 mm outside the source outline in the sacrificial tabs, matching browser panels; the 0.60 mm holes overlap the finished edge by only 0.02 mm. Export rejects native hole centers inside a source PCB.
+All panels use a **full frame on all four sides**, with adjustable frame width. This applies to both generators, both separation modes, and exports. Saved frameless or two-rail layouts reopen with a full frame while preserving their PCB placements and rotations. Use **Tabs per facing edge** for KiKit's fixed tab placement; its positions are checked against saved copper and drills. Generated-feature conflicts are reported as warnings; the requested output remains available. Source slots, holes and corner reliefs are restored after KiKit's milling fillets. Mouse-bite centers sit 0.28 mm outside the source outline in the sacrificial tabs, matching browser panels; the 0.60 mm holes overlap the finished edge by only 0.02 mm. Native hole centers inside a source PCB are reported as warnings.
 
-Minimum-size padding is optional for KiKit panels. A smaller V-cut layout remains visible, but Download/Send stay disabled until both dimensions reach JLCPCB's 70 mm minimum. Mouse-bite panels do not need that V-cut minimum. Frame width, padding and engine settings survive save, reopen and workspace backups.
+Minimum-size padding is optional for KiKit panels. A smaller V-cut layout shows a minimum-size warning while Download/Send remain available. Mouse-bite panels do not need that V-cut minimum. Frame width, padding and engine settings survive save, reopen and workspace backups.
 
 The native adapter has been exercised with KiKit 1.7.2 and KiCad 10. Hosted-browser use through a local KiCad plugin bridge is not implemented; native generation currently requires local Overprint. Existing panels keep the browser generator unless KiKit is explicitly selected.
 
@@ -76,3 +78,9 @@ A trusted HTTPS proxy can forward to the standalone server on loopback. Set `NUX
 New panels prefer KiKit when its capability check succeeds; otherwise they use the browser generator. Saved panels retain their original generator, including legacy browser panels with no engine field. The preview and its dimensions appear only after generation returns actual geometry. Pending or failed jobs cannot display a synthetic frame or enable Download/Send.
 
 While the panel builder is open, generation reuses its loaded Python runtime and up to ten validated source fabrication datasets. Prepared files and board bounds form the cache key, so copper/mask edits and PCB revisions still trigger validation. Leaving the builder releases the runtime. Obsolete native requests are cancelled; a blocked synchronous CAM job is interrupted and the latest pending settings are retried.
+
+### Advisory findings and generation errors
+
+Manufacturing findings do not gate generated panel exports. Copper/drill edge clearance, score clearance and spacing, cutter access, KiKit diagnostics and manufacturer panel dimensions are shown as warnings and included in `PANEL_WARNINGS.txt`. Mixed-board fabrication confirmation is optional. The copper-edge check uses its stated 0.25 mm distance, without an extra hidden margin.
+
+Missing or unreadable fabrication data, resource limits, incompatible layer formats and failures to construct or serialize the requested geometry still report their actual generation error. Overprint does not substitute invented manufacturing files. Downloading a ZIP has no JLC upload-size restriction; the separate Send service retains its upload limit.

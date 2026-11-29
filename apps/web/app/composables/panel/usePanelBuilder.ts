@@ -149,7 +149,7 @@ export const usePanelBuilder = () => {
   })
   const bounds = computed(() => displayed.value?.board.bounds ?? layout.value?.bounds)
   const canDownload = computed(() =>
-    !!preview.value && !checking.value && !preview.value.orderError && !busy.value && !pending.value && (!mixed.value || stackupConfirmed.value)
+    !!preview.value && !checking.value && !busy.value && !pending.value
   )
   const report = (cause: unknown) => {
     error.value = cause instanceof Error ? cause.message : String(cause)

@@ -19,6 +19,10 @@ from shapely.geometry import GeometryCollection, LineString, MultiLineString, Po
 from shapely.ops import nearest_points, polygonize_full, unary_union
 from shapely.strtree import STRtree
 
+class PanelManufacturingWarning(UserWarning):
+    """Advisory findings never prevent generating the requested panel files."""
+
+
 RESOLUTION = .000001
 ARC_ERROR = .002
 OUTLINE_JOIN_TOLERANCE = .01
@@ -145,13 +149,19 @@ def load_source(data):
     # Never key by project identity: saved revisions can change independently.
     files = tuple(sorted(data["files"].items()))
     bounds = tuple((key, data["bounds"][key]) for key in ("x", "y", "width", "height"))
-    return _load_source_cached(files, bounds)
+    source, notices = _load_source_cached(files, bounds)
+    for notice in notices:
+        warnings.warn(f'{data.get("name", "PCB")}: {notice}', PanelManufacturingWarning)
+    return source
 
 
 @lru_cache(maxsize=10)
 def _load_source_cached(files, bounds):
     # Invalid sources are not cached: functools only stores successful returns.
-    return _read_source({"files": dict(files), "bounds": dict(bounds)})
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always", PanelManufacturingWarning)
+        source = _read_source({"files": dict(files), "bounds": dict(bounds)})
+    return source, tuple(str(notice.message) for notice in notices if issubclass(notice.category, PanelManufacturingWarning))
 
 
 def _read_source(data):
@@ -185,18 +195,18 @@ def _read_source(data):
     clear_limit = native_shape.buffer(.9)
     for name, layer in layers.items():
         if any(not obj.polarity_dark and not clear_limit.covers(footprint(obj)) for obj in layer.objects):
-            raise ValueError(f"{name}: a Gerber clear extends beyond the source PCB.")
+            warnings.warn(f"{name}: a Gerber clear extends beyond the source PCB and may affect neighboring copper.", PanelManufacturingWarning)
     # Include disconnected features outside the saved outline in the check.
     extents = [native_shape.bounds, *(shape.bounds for layer in (*copper, *drill_clearance)
                                       for shape in layer.shapes if not shape.is_empty)]
     x0, y0, x1, y1 = zip(*extents)
     workspace = box(min(x0), min(y0), max(x1), max(y1)).buffer(1)
-    copper_route = workspace.difference(native_shape.buffer(-BITE_CLEARANCE - 2 * ARC_ERROR))
+    copper_route = workspace.difference(native_shape.buffer(-BITE_CLEARANCE))
     if any(layer.hits(copper_route) for layer in copper):
-        raise ValueError("Copper crosses or is within 0.25 mm of the routed PCB edge. Move the copper inward.")
+        warnings.warn("Copper crosses or is within 0.25 mm of the routed PCB edge.", PanelManufacturingWarning)
     drill_route = workspace.difference(native_shape.buffer(-2 * ARC_ERROR))
     if any(layer.hits(drill_route) for layer in drill_clearance):
-        raise ValueError("A saved drill or slot touches a routed PCB edge. Edge-drilled boards require a separate fabrication workflow.")
+        warnings.warn("A saved drill or slot touches a routed PCB edge. Check the intended edge-drilling process.", PanelManufacturingWarning)
     return layers, drills, profile, [*copper, *drill_clearance]
 
 
@@ -569,7 +579,7 @@ def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
         pad_y = max(0, 70 - (bottom - top)) / 2
         outer = box(left - pad_x, top - pad_y, right + pad_x, bottom + pad_y)
         if max(right - left, bottom - top) > 475:
-            raise ValueError("V-cut panels must fit within 475 × 475 mm.")
+            warnings.warn("V-cut panels must fit within 475 × 475 mm.", PanelManufacturingWarning)
     if separation == "vcuts":
         cells = [box(*board.bounds) for board in boards]
         if any(a.intersection(b).area > ARC_ERROR ** 2 for a, b in combinations(cells, 2)):
@@ -736,24 +746,26 @@ def score_lines(placements, bounds, bites=None, provided=None):
             elif abs(y0 - y1) < ARC_ERROR and abs(x0 - left) < ARC_ERROR and abs(x1 - right) < ARC_ERROR:
                 axis, value = 1, round(y0, 6)
             else:
-                raise ValueError("KiKit scores must span the whole panel in a straight line.")
+                warnings.warn("KiKit scores do not span the whole panel as straight horizontal or vertical lines.", PanelManufacturingWarning)
+                lines[(2, len(lines))] = line
+                continue
             lines[(axis, value)] = line
     for axis in (0, 1):
         positions = sorted(value for side, value in lines if side == axis)
         if any(b - a < 2 - ARC_ERROR for a, b in pairwise(positions)):
-            raise ValueError("Parallel V-cuts need at least 2 mm spacing.")
+            warnings.warn("Parallel V-cuts need at least 2 mm spacing.", PanelManufacturingWarning)
         if len(positions) > 25:
-            raise ValueError("Use at most 25 V-cut lines per direction.")
+            warnings.warn("Use at most 25 V-cut lines per direction.", PanelManufacturingWarning)
     for line in lines.values():
         for board in placements:
             if line.intersects(board.shape.buffer(-ARC_ERROR)):
-                raise ValueError(f"A full-length V-cut crosses {board.name}. Change placement or allowed edges.")
+                warnings.warn(f"A full-length V-cut crosses {board.name}.", PanelManufacturingWarning)
             local = affinity.scale(
                 affinity.rotate(affinity.translate(line, -board.x, -board.y), -board.angle, origin=(0, 0)),
                 yfact=-1, origin=(0, 0))
             clearance = local.buffer(.4 + ARC_ERROR, cap_style="square")
             if any(layer.hits(clearance) for layer in board.source[3]):
-                raise ValueError(f"A V-cut needs 0.4 mm copper and drill clearance on {board.name}.")
+                warnings.warn(f"A V-cut needs 0.4 mm copper and drill clearance on {board.name}.", PanelManufacturingWarning)
     return [lines[key] for key in sorted(lines)]
 
 
@@ -840,27 +852,27 @@ def checked_kikit_geometry(job, placements):
     if outline.is_empty or not outline.is_valid:
         raise ValueError("KiKit returned an invalid substrate.")
     if any(not outline.buffer(ARC_ERROR).covers(board.shape) for board in placements):
-        raise ValueError("KiKit routing removes material from a source PCB.")
+        warnings.warn("KiKit routing removes material from a source PCB.", PanelManufacturingWarning)
     for board in placements:
         native_voids = box(*board.shape.bounds).difference(board.shape).buffer(-ARC_ERROR)
         if not native_voids.is_empty and outline.intersection(native_voids).area > ARC_ERROR ** 2:
-            raise ValueError("KiKit filled a native PCB cutout or corner relief.")
+            warnings.warn("KiKit filled a native PCB cutout or corner relief.", PanelManufacturingWarning)
     bites = [Point(point) for point in geometry["bites"]]
     if any(not outline.buffer(ARC_ERROR).covers(point) or not all(board.clear(point) for board in placements) for point in bites):
-        raise ValueError("A KiKit mouse bite crosses source copper or a drill. Change the layout or tab count.")
+        warnings.warn("A KiKit mouse bite crosses source copper or a drill. Change the layout or tab count.", PanelManufacturingWarning)
     if any(board.shape.distance(point) < BITE_OFFSET - 2 * ARC_ERROR
            for point in bites for board in placements):
-        raise ValueError("KiKit mouse-bite centers must lie outside the source PCB, in the sacrificial tab.")
+        warnings.warn("KiKit mouse-bite centers must lie outside the source PCB, in the sacrificial tab.", PanelManufacturingWarning)
     bite_index = STRtree(bites)
     for index, point in enumerate(bites):
         if any(other != index for other in bite_index.query(
                 point, predicate="dwithin", distance=BITE_DIAMETER + BITE_MIN_WEB - ARC_ERROR)):
-            raise ValueError("KiKit mouse-bite holes leave less than 0.3 mm of material.")
+            warnings.warn("KiKit mouse-bite holes leave less than 0.3 mm of material.", PanelManufacturingWarning)
     scores = score_lines(placements, outline.bounds, provided=geometry["scores"])
     return outline, bites, scores
 
 
-def build_panel(job):
+def _build_panel(job):
     sources = []
     for data in job["sources"]:
         try:
@@ -883,7 +895,10 @@ def build_panel(job):
     routing_radius = max(.5, job.get("routingRadius", 0))
     if separation != "vcuts" and job.get("engine") != "kikit":
         outline = round_routing_corners(outline, placements, routing_radius)
-    check_routing_access(outline, placements, separation, .5 if separation == "vcuts" else routing_radius)
+    try:
+        check_routing_access(outline, placements, separation, .5 if separation == "vcuts" else routing_radius)
+    except ValueError as error:
+        warnings.warn(str(error), PanelManufacturingWarning)
     layers, drills = {}, {}
     for index, placement in enumerate(placements):
         for name, data in placement.source[0].items():
@@ -943,7 +958,7 @@ def build_panel(job):
 
     files = {name: write_gerber(layer) for name, layer in layers.items()}
     if scores:
-        files[PROFILE] = "G04 V-CUT: full-panel straight score lines; closed contours are CNC routing*\n" + files[PROFILE]
+        files[PROFILE] = "G04 V-CUT: score lines; closed contours are CNC routing*\n" + files[PROFILE]
     for index, (role, drill) in enumerate(drills.items()):
         files[f"fabrication/drill-{index}.drl"] = (
             f"; #@! {role}\n" + drill.write_to_bytes(SETTINGS).decode() + "\n")
@@ -960,3 +975,14 @@ def build_panel(job):
         "bounds": list(outline.bounds),
         "files": files,
     }
+
+
+def build_panel(job):
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always", PanelManufacturingWarning)
+        result = _build_panel(job)
+    result["warnings"] = list(dict.fromkeys([
+        *job.get("geometry", {}).get("warnings", []),
+        *(str(notice.message) for notice in notices if issubclass(notice.category, PanelManufacturingWarning)),
+    ]))
+    return result

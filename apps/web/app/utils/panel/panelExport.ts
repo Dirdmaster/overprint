@@ -52,8 +52,9 @@ export const buildPanel = async (name: string, projects: Composition[], placemen
   const project: Composition = {
     version: 1, board, artwork: [], mask: '#101820', side: 'front', silk: false, fabrication: true,
   }
-  const color = { placements: ink, biteHoles }
-  const orderError = engine === 'kikit' && separation === 'vcuts' && (right - x < 70 || bottom - y < 70)
+  const minimumSizeWarning = engine === 'kikit' && separation === 'vcuts' && (right - x < 70 || bottom - y < 70)
     ? 'JLCPCB requires V-cut panels of at least 70 × 70 mm. Add copies, add minimum-size padding, or use mouse bites.' : ''
-  return { board, biteHoles, orderError, engine: cam.engine, scores: cam.scores, fiducials: cam.fiducials, download: () => makeManufacturingZip(project, color) }
+  const warnings = [...(cam.warnings ?? []), ...(minimumSizeWarning ? [minimumSizeWarning] : [])]
+  const color = { placements: ink, biteHoles, warnings }
+  return { board, biteHoles, warnings, engine: cam.engine, scores: cam.scores, fiducials: cam.fiducials, download: () => makeManufacturingZip(project, color) }
 }

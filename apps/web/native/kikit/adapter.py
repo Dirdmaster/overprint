@@ -104,13 +104,12 @@ def build(job):
             # KiKit's positive left offset points into the source PCB; negative
             # offset puts the hole centers into the sacrificial tab instead.
             panel.makeMouseBites([*cuts, *frame_cuts], fromMm(.6), fromMm(.95), fromMm(-.28), fromMm(0))
-        if panel.errors:
-            raise ValueError("KiKit rejected the layout: " + "; ".join(message for _, message in panel.errors))
+        notices = ["KiKit: " + message for _, message in panel.errors]
         shape = affinity.scale(panel.boardSubstrate.substrates, 1e-6, 1e-6, origin=(0, 0))
         if shape.geom_type != "Polygon" or not shape.is_valid:
             raise ValueError("KiKit produced disconnected substrate. Add rails or change the layout.")
         if shape.area > 475 * 475 or max(shape.bounds[2] - shape.bounds[0], shape.bounds[3] - shape.bounds[1]) > 475:
-            raise ValueError("Panel exceeds 475 mm.")
+            notices.append("Panel exceeds 475 mm.")
         bites = []
         for footprint in panel.board.GetFootprints():
             if footprint.GetReference().startswith("KiKit_MB_"):
@@ -122,7 +121,7 @@ def build(job):
             scores.append([[pcbnew.ToMM(int(x)), top], [pcbnew.ToMM(int(x)), bottom]])
         for y in sorted(panel.hVCuts):
             scores.append([[left, pcbnew.ToMM(int(y))], [right, pcbnew.ToMM(int(y))]])
-        return {"engine": "kikit", "version": kikit.__version__, "outline": mapping(shape)["coordinates"], "bites": bites, "scores": scores}
+        return {"engine": "kikit", "warnings": notices, "version": kikit.__version__, "outline": mapping(shape)["coordinates"], "bites": bites, "scores": scores}
 
 
 if __name__ == "__main__":

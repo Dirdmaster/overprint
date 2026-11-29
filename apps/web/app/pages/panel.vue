@@ -484,13 +484,22 @@ const showJlcExport = () => {
         >
           {{ $t('panel.generatedBy', { version: displayed.engine.version }) }}
         </p>
-        <p
-          v-if="displayed?.orderError"
-          role="alert"
-          class="text-sm text-danger"
+        <div
+          v-if="displayed?.warnings.length"
+          role="status"
+          class="space-y-2 rounded-md border border-line p-3 text-sm"
+          :aria-label="$t('panel.warnings')"
         >
-          {{ $t('panel.vcutMinimum') }}
-        </p>
+          <p class="font-medium">{{ $t('panel.warningsHint') }}</p>
+          <ul class="list-disc space-y-1 pl-4">
+            <li
+              v-for="warning in displayed.warnings"
+              :key="warning"
+            >
+              {{ warning }}
+            </li>
+          </ul>
+        </div>
         <PanelRevisionReview
           v-if="pending"
           v-model="refreshConfirmed"
