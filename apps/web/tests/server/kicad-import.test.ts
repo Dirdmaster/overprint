@@ -55,6 +55,17 @@ test('matches native KiCad polygons for mirrored text, rotated pads, roundrects,
 })
 
 const simple = (content: string) => `(kicad_pcb (version 20260206) (gr_rect (start 0 0) (end 20 10) (layer "Edge.Cuts")) ${content})`
+test('preserves front and back footprint geometry in the Backplane KiCad format', () => {
+  // Backplane KiCad 10.99.0-bp.13.1 rewrites the two footprint positions this way.
+  const backplane = fixture.replace('(version 20260206)', '(version 20261031)')
+    .replace('(generator_version "10.0")', '(generator_version "10.99")')
+    .replace('(at 20 38 90)', '(transform (translate 20 38) (rotate 90) (scale 1 1))')
+    .replace('(at 52 38 150)', '(transform (translate 52 38) (rotate 150) (scale 1 1))')
+  assert.deepEqual(extractKicadBoard(backplane, 'test.kicad_pcb'), extractKicadBoard(fixture, 'test.kicad_pcb'))
+  assert.throws(() => extractKicadBoard(backplane.replace('(scale 1 1)', '(scale 2 1)'), 'scaled.kicad_pcb'), /scaled footprint/)
+  assert.throws(() => extractKicadBoard(backplane.replace('20261031', '20261101'), 'future.kicad_pcb'), /6–10/)
+})
+
 test('unions overlapping silk without punching holes and retains separate editable objects', () => {
   const board = extractKicadBoard(simple(`
     (gr_rect (start 1 1) (end 5 5) (fill solid) (layer "F.SilkS"))
