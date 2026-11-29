@@ -40,9 +40,12 @@ const presets = [
       role="note"
       aria-label="PCB file import"
     >
-      <p>
-        Imported locally from a KiCad PCB. Embedded STEP and static WRL models can appear in 3D. The
-        plugin is still needed for native Gerbers and drills.
+      <p>Imported from a KiCad PCB. Embedded STEP and static WRL models can appear in 3D.</p>
+      <p v-if="board.fabrication">Native Gerbers and drill files generated with local KiCad.</p>
+      <p v-else>
+        Manufacturing files are missing. Local Overprint generates them automatically when a
+        compatible KiCad CLI is installed. In the hosted app, import an export from the KiCad
+        plugin.
       </p>
       <details v-if="board.browserImport.warnings.length">
         <summary class="cursor-pointer">

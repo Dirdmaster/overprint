@@ -39,9 +39,16 @@ const receiveFiles = async (files: FileList | null) => {
   controller = new AbortController()
   feedback.value = t('kicad.import.opening')
   try {
-    const board = await readBoardFile(file, controller.signal, () => {
-      if (current === request) feedback.value = t('kicad.import.models')
-    })
+    const board = await readBoardFile(
+      file,
+      controller.signal,
+      () => {
+        if (current === request) feedback.value = t('kicad.import.models')
+      },
+      () => {
+        if (current === request) feedback.value = t('kicad.import.manufacturing')
+      }
+    )
     if (current !== request) return
     const accepted = await props.confirmReplacement()
     if (current !== request) return

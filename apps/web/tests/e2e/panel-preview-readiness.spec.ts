@@ -83,6 +83,7 @@ test('legacy saved panels retain their browser geometry when KiKit becomes avail
 })
 
 test('raw PCB panel shows missing fabrication instead of asking to add the selected project', async ({ page }) => {
+  await page.route('**/api/kicad', route => route.fulfill({ json: { available: false } }))
   await page.route('**/api/kikit', route => route.fulfill({ json: { available: false } }))
   await page.goto('/')
   await page.getByRole('button', { name: 'Import PCB', exact: true }).click()

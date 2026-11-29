@@ -69,6 +69,10 @@ for (const runtime of ['bun', 'node']) {
       assert.equal((await fetch(`${origin}/api/fonts/catalog`, { method: 'POST', body: 'x' })).status, 405)
       assert.equal((await fetch(`${origin}/api/fonts/catalog`, { headers: { Origin: 'https://other.example' } })).status, 403)
       assert.equal((await fetch(`${origin}/api/fonts/catalog?url=https://other.example`)).status, 400)
+      const nativeCapability = await fetch(`${origin}/api/kicad`)
+      assert.equal(nativeCapability.status, 200)
+      assert.equal(typeof (await nativeCapability.json()).available, 'boolean')
+      assert.equal((await fetch(`${origin}/api/kicad`, { method: 'POST', headers: { origin: 'https://other.example' }, body: 'PCB' })).status, 403)
       const body = new Uint8Array(8_000_000)
       body.set([80, 75, 3, 4, 1, 2, 3, 4])
       const url = `${origin}/api/jlcpcb/upload`

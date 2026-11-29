@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { svgImageAttributes } from '../../utils/svgImage'
-import { ref, watch, nextTick, onMounted } from 'vue'
+import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { useComposition } from '../../composables/project/useComposition'
 import { useBoardRefresh } from '../../composables/project/useBoardRefresh'
 import { importBoardFile } from '../../utils/importBoardFile'
+import { attachNativeFabrication } from '../../utils/nativeFabrication'
 import ImportWorker from '../../workers/kicadImport?worker&inline'
 const r = useBoardRefresh(),
   dialog = ref<HTMLDialogElement>(),
@@ -17,6 +19,17 @@ watch(
     else dialog.value?.close()
   }
 )
+const composition = useComposition()
+let importController: AbortController | undefined
+watch(
+  composition.board,
+  () => {
+    importController?.abort()
+    loading.value = false
+  },
+  { flush: 'sync' }
+)
+onBeforeUnmount(() => importController?.abort())
 onMounted(r.refreshRevisions)
 const read = async (event: Event) => {
   const input = event.target as HTMLInputElement,
@@ -24,12 +37,24 @@ const read = async (event: Event) => {
   input.value = ''
   if (!file || loading.value) return
   loading.value = true
+  const controller = new AbortController()
+  importController = controller
   try {
-    r.stage(await importBoardFile(file, undefined, () => new ImportWorker()))
+    const next = await attachNativeFabrication(
+      await importBoardFile(file, controller.signal, () => new ImportWorker()),
+      file,
+      controller.signal
+    )
+    controller.signal.throwIfAborted()
+    r.stage(next)
   } catch (e) {
-    r.error.value = e instanceof Error ? e.message : 'Could not read PCB update.'
+    if (!controller.signal.aborted)
+      r.error.value = e instanceof Error ? e.message : 'Could not read PCB update.'
   } finally {
-    loading.value = false
+    if (importController === controller) {
+      loading.value = false
+      importController = undefined
+    }
   }
 }
 </script>
