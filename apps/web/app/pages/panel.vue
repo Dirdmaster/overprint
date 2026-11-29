@@ -67,6 +67,10 @@ const {
   latestSource
 } = usePanelBuilder()
 
+const previewProblem = computed(
+  () => fabricationError.value || layout.value?.error || previewError.value || error.value
+)
+
 const jlcExport = useTemplateRef('jlcExport')
 const showJlcExport = () => {
   if (exportSource.value) jlcExport.value?.show(exportSource.value)
@@ -409,24 +413,10 @@ const showJlcExport = () => {
           {{ $t('panel.startHint') }}
         </p>
         <p
-          v-if="fabricationError"
-          class="text-sm"
-          role="alert"
-        >
-          {{ fabricationError }}
-        </p>
-        <p
           v-if="designs.length >= MAX_PANEL_DESIGNS"
           class="text-sm text-muted"
         >
           {{ $t('panel.maxDesigns') }}
-        </p>
-        <p
-          v-if="error || layout?.error || previewError"
-          class="text-sm"
-          role="alert"
-        >
-          {{ error || layout?.error || previewError }}
         </p>
         <div class="flex flex-wrap gap-2">
           <button
@@ -511,7 +501,7 @@ const showJlcExport = () => {
         />
         <div class="flex flex-1 items-center justify-center rounded-lg bg-canvas p-4 sm:p-6">
           <PanelPreview
-            v-if="displayed?.board && bounds && layout?.placements && !checking"
+            v-if="displayed?.board && bounds && layout?.placements && !checking && !previewProblem"
             :bounds="bounds"
             :board="displayed.board"
             :bite-holes="displayed?.biteHoles"
@@ -531,11 +521,24 @@ const showJlcExport = () => {
               {{ engine === 'kikit' ? $t('panel.generatingKiKit') : $t('panel.checkingLayout') }}
             </template>
           </p>
+          <div
+            v-else-if="previewProblem"
+            class="max-w-prose space-y-3 text-sm"
+          >
+            <p role="alert">{{ previewProblem }}</p>
+            <NuxtLink
+              v-if="fabricationError"
+              to="/"
+              class="text-muted underline"
+            >
+              {{ $t('common.backToEditor') }}
+            </NuxtLink>
+          </div>
           <p
             v-else
             class="text-sm text-muted"
           >
-            {{ previewError ? $t('panel.previewFailed') : $t('panel.previewHint') }}
+            {{ $t('panel.previewHint') }}
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3">

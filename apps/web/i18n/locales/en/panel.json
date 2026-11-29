@@ -89,7 +89,7 @@
     "reopened": "Panel reopened from its pinned project revisions.",
     "saved": "Panel saved in this browser.",
     "revisionApplied": "New revision applied. Save the panel to keep this change.",
-    "needsFabrication": "{name} needs saved Gerbers and drills. Import fabrication data in the editor and save the project.",
+    "needsFabrication": "{name} is missing Gerbers and drill files. Direct KiCad file import currently provides editing and preview only. Export this board with the Overprint KiCad plugin, then update the PCB in the editor and save the project.",
     "needsLayers": "{name} needs two or four copper layers for color export.",
     "layersMismatch": "All designs must have the same number of copper layers.",
     "invalidRows": "Choose a whole number of rows.",
