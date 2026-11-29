@@ -1,13 +1,22 @@
+import { disposePanelCam, preloadPanelCam } from '~/utils/panel/panelCam'
 import { buildPanel } from '~/utils/panel/panelExport'
 import {
+  REQUIRED_PANEL_FRAME,
+  type PanelEngine,
   layoutPanel,
   panelBounds,
   MAX_PANEL_DESIGNS,
   placedBounds,
+  validPanelTabs,
+  validRailWidth,
+  validRoutingRadius,
+  type SeparationMode,
+  type TabEdge,
+  type FiducialSide,
+  type PanelTabs,
   type Rotation,
   type PanelPlacement
 } from '~/utils/panel/panelLayout'
-import { panelInkPreview } from '~/utils/manufacturingZip'
 import {
   listPanels,
   loadPanel,
@@ -55,13 +64,38 @@ export const usePanelBuilder = () => {
   )
   const rows = ref(1)
   const columns = ref(2)
+  const preferredEngine = ref<PanelEngine>('browser')
+  const engine = ref<PanelEngine>('browser')
+  const frame = REQUIRED_PANEL_FRAME
+  const padToMinimum = ref(false)
   const gap = ref(2.5)
+  const railWidth = ref(5)
+  const separation = ref<SeparationMode>('mousebites')
+  const routingRadius = ref(0.5)
+  const fiducialSide = ref<FiducialSide>('none')
+  const controlledTabs = ref(false)
+  const optimizeTabs = ref(false)
+  const tabEdges = ref<TabEdge[]>(['left', 'right'])
+  const tabCount = ref(2)
+  const tabOverrides = shallowRef<Record<string, TabEdge[]>>({})
+  const tabs = computed<PanelTabs | undefined>(() => {
+    if (engine.value === 'kikit' || !controlledTabs.value || separation.value === 'vcuts') return
+    const edges = [...tabEdges.value]
+    return optimizeTabs.value ? { mode: 'optimized', edges } : { edges, count: tabCount.value }
+  })
+  const copyKey = (placements: PanelPlacement[], index: number) => {
+    const source = placements[index]!.source
+    const ordinal = placements.slice(0, index).filter(copy => copy.source === source).length
+    return `${designs.value[source]!.record.id}/${ordinal}`
+  }
   const side = ref<'front' | 'back'>('front')
   const busy = ref(false)
   const ready = ref(false)
   const error = ref('')
-  type BuiltPreview = { panel: Awaited<ReturnType<typeof buildPanel>>; front: string; back: string }
+  type BuiltPreview = Awaited<ReturnType<typeof buildPanel>>
   const preview = shallowRef<BuiltPreview>()
+  const checking = ref(false)
+  const previewError = ref('')
   const pending = shallowRef<{
     designName: string
     designs: PanelDesign[]
@@ -70,7 +104,7 @@ export const usePanelBuilder = () => {
   }>()
   const refreshConfirmed = ref(false)
   const displayed = computed(() => pending.value?.preview ?? preview.value)
-  const built = computed(() => displayed.value?.panel)
+  const previewProjects = computed(() => (pending.value?.designs ?? designs.value).map(design => design.project))
   const title = computed(
     () =>
       panelName.value.trim() ||
@@ -98,36 +132,80 @@ export const usePanelBuilder = () => {
   const layout = computed(() => {
     if (!designs.value.length) return
     try {
+      if (separation.value === 'mousebites' && !validRoutingRadius(routingRadius.value)) throw new Error(t('panel.invalidRoutingRadius'))
+      if (engine.value === 'kikit' && separation.value === 'mousebites' && (!Number.isInteger(tabCount.value) || tabCount.value < 1 || tabCount.value > 4)) throw new Error(t('panel.invalidTabCount'))
+      if (tabs.value && !validPanelTabs(tabs.value)) throw new Error(t('panel.invalidTabCount'))
       if (!mixed.value && (!Number.isInteger(rows.value) || rows.value < 1))
         throw new Error(t('panel.invalidRows'))
-      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value })
-      const placements = adjusted.value ?? startingLayout
-      return { placements, bounds: panelBounds(sources.value, placements, gap.value) }
+      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, frame: frame })
+      const positioned = adjusted.value ?? startingLayout
+      const placements = positioned.map((placement, index) => ({
+        ...placement, tabEdges: tabOverrides.value[copyKey(positioned, index)]
+      }))
+      return { placements, bounds: panelBounds(sources.value, placements, gap.value, railWidth.value, separation.value, frame, engine.value === 'kikit' ? padToMinimum.value : true) }
     } catch (cause) {
       return { error: cause instanceof Error ? cause.message : String(cause) }
     }
   })
-  const bounds = computed(() => built.value?.board.bounds ?? layout.value?.bounds)
+  const bounds = computed(() => displayed.value?.board.bounds ?? layout.value?.bounds)
+  const canDownload = computed(() =>
+    !!preview.value && !checking.value && !preview.value.orderError && !busy.value && !pending.value && (!mixed.value || stackupConfirmed.value)
+  )
   const report = (cause: unknown) => {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }
 
+  watch(() => layout.value?.placements, (placements) => {
+    if (!placements) return
+    const activeKeys = new Set(placements.map((_, index) => copyKey(placements, index)))
+    const entries = Object.entries(tabOverrides.value)
+    const remaining = entries.filter(([key]) => activeKeys.has(key))
+    if (remaining.length !== entries.length) tabOverrides.value = Object.fromEntries(remaining)
+  })
+
   watch(
-    [designs, rows, columns, gap],
+    [designs, rows, columns, gap, railWidth, separation],
     () => {
       adjusted.value = undefined
     },
     { flush: 'sync' }
   )
   watch(
-    [designs, rows, columns, gap, adjusted, stackupConfirmed],
+    [engine, padToMinimum, tabCount, designs, rows, columns, gap, railWidth, separation, routingRadius, fiducialSide, adjusted, tabs, tabOverrides],
     () => {
       preview.value = undefined
+      previewError.value = ''
       dismissNotice()
       error.value = ''
     },
     { flush: 'sync' }
   )
+
+  watch([ready, layout, fabricationError, tabs, fiducialSide, separation, engine, padToMinimum, tabCount], ([loaded, current, problem, settings, markers], _, onCleanup) => {
+    if (!loaded || !current?.placements || problem || preview.value) {
+      checking.value = false
+      return
+    }
+    const controller = new AbortController()
+    checking.value = true
+    const timer = setTimeout(async () => {
+      try {
+        const panel = await buildPanel(
+          title.value, designs.value.map(design => design.project), current.placements,
+          { engine: engine.value, frame: frame, padToMinimum: padToMinimum.value, kikitTabCount: tabCount.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: settings, fiducialSide: markers }
+        )
+        if (!controller.signal.aborted) preview.value = panel
+      } catch (cause) {
+        if (!controller.signal.aborted) previewError.value = cause instanceof Error ? cause.message : String(cause)
+      } finally {
+        if (!controller.signal.aborted) checking.value = false
+      }
+    }, 400)
+    onCleanup(() => {
+      clearTimeout(timer)
+      controller.abort()
+    })
+  })
 
   const addProject = async () => {
     if (!selected.value || busy.value || designs.value.length >= MAX_PANEL_DESIGNS) return
@@ -151,6 +229,10 @@ export const usePanelBuilder = () => {
   }
 
   const removeProject = (index: number) => {
+    const prefix = `${designs.value[index]!.record.id}/`
+    tabOverrides.value = Object.fromEntries(
+      Object.entries(tabOverrides.value).filter(([key]) => !key.startsWith(prefix))
+    )
     const remaining = designs.value.filter((_, i) => i !== index)
     if (designs.value.length > 1 && remaining.length === 1) {
       columns.value = Math.max(1, remaining[0]!.record.quantity || 1)
@@ -168,6 +250,15 @@ export const usePanelBuilder = () => {
 
   const placementBounds = (placement: PanelPlacement) =>
     placedBounds(sources.value[placement.source]!.bounds, placement)
+
+  const setTabOverride = (index: number, edges: TabEdge[] | undefined) => {
+    if (!layout.value?.placements?.[index]) return
+    const key = copyKey(layout.value.placements, index)
+    const next = { ...tabOverrides.value }
+    if (edges) next[key] = [...edges]
+    else delete next[key]
+    tabOverrides.value = next
+  }
 
   const setPlacement = (index: number, field: 'x' | 'y' | 'rotation', value: number) => {
     if (!Number.isFinite(value) || Math.abs(value) > 1000 || !layout.value?.placements) return
@@ -188,8 +279,16 @@ export const usePanelBuilder = () => {
   }
 
   onMounted(async () => {
+    preloadPanelCam()
     try {
-      await reloadWorkspace()
+      const discoverEngine = async () => {
+        try {
+          const response = await fetch('/api/kikit', { signal: AbortSignal.timeout(35000) })
+          if (response.ok && (await response.json()).available === true) preferredEngine.value = 'kikit'
+        } catch { /* Browser generation remains available without the local adapter. */ }
+      }
+      await Promise.all([reloadWorkspace(), discoverEngine()])
+      engine.value = preferredEngine.value
       if (typeof route.query.panel === 'string') {
         await openPanel(route.query.panel)
         return
@@ -212,6 +311,7 @@ export const usePanelBuilder = () => {
   let activeBuild: AbortController | undefined
   onBeforeUnmount(() => {
     activeBuild?.abort()
+    disposePanelCam()
     window.removeEventListener('focus', onFocus)
   })
 
@@ -219,38 +319,14 @@ export const usePanelBuilder = () => {
     const controller = new AbortController()
     activeBuild = controller
     try {
-      const panel = await buildPanel(
+      return await buildPanel(
         title.value,
         current.map((design) => design.project),
         placements,
-        gap.value,
-        controller.signal
+        { engine: engine.value, frame: frame, padToMinimum: padToMinimum.value, kikitTabCount: tabCount.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value, signal: controller.signal, tabs: tabs.value, fiducialSide: fiducialSide.value }
       )
-      const front = await panelInkPreview(panel.board, panel.color, 'front')
-      const back = await panelInkPreview(panel.board, panel.color, 'back')
-      if (controller.signal.aborted) throw new DOMException('Panel build cancelled.', 'AbortError')
-      return { panel, front, back }
     } finally {
       activeBuild = undefined
-    }
-  }
-
-  const runBuild = async () => {
-    if (
-      !layout.value?.placements ||
-      busy.value ||
-      fabricationError.value ||
-      (mixed.value && !stackupConfirmed.value)
-    )
-      return
-    error.value = ''
-    busy.value = true
-    try {
-      preview.value = await buildPreview(designs.value, layout.value.placements)
-    } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) report(cause)
-    } finally {
-      busy.value = false
     }
   }
 
@@ -264,7 +340,20 @@ export const usePanelBuilder = () => {
       designs.value = pinned
       rows.value = record.rows
       columns.value = record.columns
+      engine.value = record.engine ?? 'browser'
+      padToMinimum.value = record.padToMinimum ?? record.engine === 'kikit'
       gap.value = record.gap
+      railWidth.value = record.railWidth ?? 5
+      separation.value = record.separation ?? 'mousebites'
+      routingRadius.value = Math.max(0.5, record.routingRadius ?? 0)
+      fiducialSide.value = record.fiducialSide ?? 'none'
+      controlledTabs.value = !!record.tabs
+      tabEdges.value = record.tabs?.edges ?? ['left', 'right']
+      optimizeTabs.value = record.tabs?.mode === 'optimized'
+      tabCount.value = record.engine === 'kikit' ? (record.kikitTabCount ?? 2) : (record.tabs?.mode === 'optimized' ? 2 : (record.tabs?.count ?? 2))
+      tabOverrides.value = Object.fromEntries(record.placements.flatMap((placement, index) =>
+        placement.tabEdges ? [[copyKey(record.placements, index), placement.tabEdges]] : []
+      ))
       stackupConfirmed.value = record.stackupConfirmed
       adjusted.value = record.placements
       panelName.value = record.name
@@ -282,7 +371,18 @@ export const usePanelBuilder = () => {
     designs.value = []
     rows.value = 1
     columns.value = 2
+    engine.value = preferredEngine.value
+    padToMinimum.value = false
     gap.value = 2.5
+    railWidth.value = 5
+    separation.value = 'mousebites'
+    routingRadius.value = 0.5
+    fiducialSide.value = 'none'
+    controlledTabs.value = false
+    optimizeTabs.value = false
+    tabEdges.value = ['left', 'right']
+    tabCount.value = 2
+    tabOverrides.value = {}
     stackupConfirmed.value = false
     panelName.value = ''
     savedPanelId.value = ''
@@ -302,13 +402,24 @@ export const usePanelBuilder = () => {
         name: copy ? t('panel.copyTitle', { name: title.value }).slice(0, 200) : title.value,
         rows: rows.value,
         columns: columns.value,
+        frame: frame,
+        padToMinimum: padToMinimum.value,
+        kikitTabCount: engine.value === 'kikit' ? (separation.value === 'mousebites' ? tabCount.value : 2) : undefined,
+        engine: engine.value,
         gap: gap.value,
+        railWidth: railWidth.value,
+        separation: separation.value,
+        routingRadius: separation.value === 'vcuts' ? 0 : routingRadius.value,
+        fiducialSide: fiducialSide.value,
+        tabs: tabs.value,
         stackupConfirmed: stackupConfirmed.value,
         designs: designs.value.map((design, i) => ({
           ...design.record,
           quantity: sources.value[i]!.quantity
         })),
-        placements: layout.value.placements
+        placements: layout.value.placements.map(({ tabEdges: override, ...placement }) =>
+          controlledTabs.value && override ? { ...placement, tabEdges: override } : placement
+        )
       })
       savedPanelId.value = record.id
       savedRevision.value = record.revision
@@ -369,15 +480,25 @@ export const usePanelBuilder = () => {
     showNotice(t('panel.revisionApplied'))
   }
 
+  const exportSource = computed(() => {
+    if (!canDownload.value || !preview.value) return
+    return {
+      filename: `${title.value.replace(/[^a-z0-9_-]+/gi, '-')}-panel.zip`,
+      prepareZip: preview.value.download,
+      panelDesignCount: designs.value.length,
+    }
+  })
+
   const download = async () => {
-    if (!preview.value || busy.value || pending.value) return
+    const source = exportSource.value
+    if (!source) return
     busy.value = true
     error.value = ''
     try {
-      const url = URL.createObjectURL(await preview.value.panel.download())
+      const url = URL.createObjectURL(await source.prepareZip())
       const link = document.createElement('a')
       link.href = url
-      link.download = `${title.value.replace(/[^a-z0-9_-]+/gi, '-')}-panel.zip`
+      link.download = source.filename
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (cause) {
@@ -387,10 +508,11 @@ export const usePanelBuilder = () => {
     }
   }
   return {
-    adjusted, addProject, available, bounds, busy, columns, designs, displayed, download, error,
-    fabricationError, gap, layout, mixed, newPanel, notice, openPanel, panelName, pending, preview,
-    quantity, ready, refreshConfirmed, removeProject, reviewRefresh, rows, runBuild, save, savedPanelId,
+    adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
+    fabricationError, engine, frame, padToMinimum, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
+    quantity, ready, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
     savedPanels, selected, setPlacement, setQuantity, side, sources, stackupConfirmed, title, workspace,
+    controlledTabs, optimizeTabs, tabEdges, tabCount, setTabOverride,
     applyRefresh, sourceChanged, latestSource
   }
 }

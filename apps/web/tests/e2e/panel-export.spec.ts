@@ -1,16 +1,23 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { unzipSync, strFromU8 } from 'fflate'
+import { straightCoupon } from '../fixtures/panels/straight-coupon'
 
-// Each build starts a fresh CAM worker and loads the local Python runtime.
+// These checks intentionally exercise saved browser-generator panels.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/kikit', route => route.request().method() === 'GET'
+    ? route.fulfill({ json: { available: false } }) : route.continue())
+})
+
+// CAM initialization and geometry finish asynchronously, especially on cold CI runners.
 const camResultTimeout = 40_000
 
-const importCoupon = async (page: Page, name: string) => {
+const importCoupon = async (page: Page, name: string, straight = false) => {
   const [picker] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Open project', exact: true }).click(),
   ])
-  await picker.setFiles(`tests/fixtures/panels/${name}.overprint`)
+  await picker.setFiles(straight ? straightCoupon() : `tests/fixtures/panels/${name}.overprint`)
   const board = name.replace('coupon-', '')
   await expect(page.getByRole('img', { name: `${board} front board preview`, exact: true })).toBeVisible()
 }
@@ -82,19 +89,31 @@ test('exports a repeated asymmetric panel directly from an Overprint project', a
   await page.goto('/')
   await importCoupon(page, 'coupon-a')
   await page.getByRole('button', { name: 'Create panel', exact: true }).click()
-  await expect(page.getByText('67.50 × 46.00 mm · 2 copies')).toBeVisible()
-  await page.getByRole('button', { name: 'Build preview', exact: true }).click()
-  await expect(page.getByRole('img', { name: 'Panel front preview' })).toBeVisible({ timeout: camResultTimeout })
+  await expect(page.getByText('67.50 × 46.00 mm · 2 copies')).toBeVisible({ timeout: camResultTimeout })
+  const front = page.getByRole('img', { name: 'Panel front preview' })
+  const downloadButton = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  await expect(front.locator('use')).toHaveCount(2, { timeout: camResultTimeout })
+  const columns = page.getByLabel('Columns', { exact: true })
+  const rows = page.getByLabel('Rows', { exact: true })
+  await columns.fill('1')
+  await expect(front.locator('use')).toHaveCount(1, { timeout: camResultTimeout })
+  await rows.fill('2')
+  await expect(downloadButton).toBeDisabled()
+  await expect(page.getByText('40.00 × 79.50 mm · 2 copies')).toBeVisible({ timeout: camResultTimeout })
+  await rows.fill('1')
+  await columns.fill('2')
+  await expect(page.getByText('67.50 × 46.00 mm · 2 copies')).toBeVisible({ timeout: camResultTimeout })
   await page.getByRole('button', { name: /^back$/i }).click()
-  await expect(page.getByRole('img', { name: 'Panel back preview' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Panel back preview' }).locator('use')).toHaveCount(2, { timeout: camResultTimeout })
+  await expect(downloadButton).toBeEnabled({ timeout: camResultTimeout })
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  await downloadButton.click()
   const zip = await download
   await zip.saveAs(testInfo.outputPath('repeat-panel.zip'))
   const files = unzipSync(readFileSync((await zip.path())!))
   expect(strFromU8(files['Gerber_TopLayer.GTL']!)).toContain('X0041000000Y-0014500000D03')
   expect(strFromU8(files['Drill_PTH_Through.DRL']!)).toContain('X0041.000000Y-014.500000')
-  expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).toContain('C0000.500000')
+  expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).toContain('C0000.600000')
   expect(files['Fabrication_ColorfulBoardOutlineMark.FCBM']).toBeDefined()
   expect(files['Fabrication_ColorfulTopSilkscreen.FCTS']).toBeDefined()
   expect(files['Fabrication_ColorfulBottomSilkscreen.FCBS']).toBeDefined()
@@ -111,7 +130,7 @@ test('exports a repeated asymmetric panel directly from an Overprint project', a
 
 })
 
-test('exports a mixed panel with one individually rotated saved board', async ({ page }, testInfo) => {
+test('exports a mixed panel with one individually rotated saved board', async ({ page, context }, testInfo) => {
   test.setTimeout(90_000)
   await captureColorKeys(page)
   await page.goto('/')
@@ -122,30 +141,41 @@ test('exports a mixed panel with one individually rotated saved board', async ({
   await page.getByLabel('Add saved project').selectOption({ label: 'coupon-a' })
   await page.getByLabel('Add saved project').selectOption({ label: 'coupon-b' })
   await page.getByLabel('coupon-a copies', { exact: true }).fill('1')
-  const build = page.getByRole('button', { name: 'Build preview', exact: true })
-  await expect(build).toBeDisabled()
+  await page.getByLabel('Routing radius (mm)').fill('1')
+  const downloadButton = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  const sendButton = page.getByRole('button', { name: 'Send to JLCPCB', exact: true })
+  await expect(downloadButton).toBeDisabled()
+  await expect(sendButton).toBeDisabled()
   await page.getByRole('checkbox', { name: /same board material/ }).check()
   await page.getByText('Adjust placements', { exact: true }).click()
   await page.getByLabel('Copy 2 rotation').selectOption('180')
   const x = page.getByLabel('Copy 2 X (mm)', { exact: true })
   await x.fill('30')
   await x.press('Tab')
-  await build.click()
   await expect(page.getByRole('alert')).toContainText('overlap or leave less than', { timeout: camResultTimeout })
-  await expect(page.getByRole('button', { name: 'Download ZIP' })).toBeDisabled()
+  await expect(downloadButton).toBeDisabled()
   await x.fill('35')
   await x.press('Tab')
-  await build.click()
-  await expect(page.getByRole('img', { name: 'Panel front preview' })).toBeVisible({ timeout: camResultTimeout })
-  await expect(page.getByText(/72.50 × 46.00 mm.*2 copies.*2 designs/)).toBeVisible()
+  await expect(downloadButton).toBeEnabled({ timeout: camResultTimeout })
+  await expect(page.getByRole('img', { name: 'Panel front preview' }).locator('use')).toHaveCount(2, { timeout: camResultTimeout })
+  await expect(page.getByText(/72.50 × 46.00 mm.*2 copies.*2 designs/)).toBeVisible({ timeout: camResultTimeout })
+  const routedOutline = await page.getByRole('img', { name: 'Panel front preview' })
+    .locator('mask path[fill="white"]').getAttribute('d')
   await page.screenshot({ path: testInfo.outputPath('mixed-front.png'), fullPage: true })
   await page.getByRole('button', { name: /^back$/i }).click()
+  await expect(page.getByRole('img', { name: 'Panel back preview' }).locator('use')).toHaveCount(2, { timeout: camResultTimeout })
   await page.screenshot({ path: testInfo.outputPath('mixed-back.png'), fullPage: true })
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  await downloadButton.click()
   const zip = await download
   await zip.saveAs(testInfo.outputPath('mixed-panel.zip'))
   const files = unzipSync(readFileSync((await zip.path())!))
+  const gerber = strFromU8(files['Gerber_BoardOutlineLayer.GKO']!)
+  const exported = [...gerber.matchAll(/^X(-?\d+)Y(-?\d+)D0[12]\*$/gm)]
+    .map(([, x, y]) => [Number(x), -Number(y) || 0])
+  const preview = [...routedOutline!.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)]
+    .map(([, x, y]) => [Math.round(Number(x) * 1e6), Math.round(Number(y) * 1e6)])
+  expect(exported).toEqual(preview)
   expect(strFromU8(files['Gerber_TopLayer.GTL']!)).toContain('X0057000000Y-0016500000D03')
   expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).toContain('X0057000000Y-0016500000D03')
   expect(strFromU8(files['Gerber_TopLayer.GTL']!)).toContain('G36*')
@@ -158,6 +188,25 @@ test('exports a mixed panel with one individually rotated saved board', async ({
   await checkColor(page, files, 1, [
     [1, 1, transparent], [17.5, 11.5, green], [57, 16.5, transparent], [53, 19.2, green], [60.5, 16.5, blue], [53, 14.5, blue],
   ])
+
+  const quoteUrl = 'https://cart.jlcpcb.com/quote/?homeUploadNum=panel-fixture'
+  let uploaded: ReturnType<typeof unzipSync> | undefined
+  await page.route('**/api/jlcpcb/upload', async route => {
+    expect(route.request().headers()['content-type']).toBe('application/zip')
+    uploaded = unzipSync(route.request().postDataBuffer()!)
+    await route.fulfill({ json: { quoteUrl } })
+  })
+  await context.route('https://cart.jlcpcb.com/**', route => route.fulfill({ body: 'Panel quote' }))
+  await sendButton.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Panel by Customer')
+  await expect(dialog).toContainText('Enter 2 designs')
+  expect(uploaded).toBeUndefined()
+  const quote = page.waitForEvent('popup')
+  await dialog.getByRole('button', { name: 'Send ZIP', exact: true }).click()
+  await expect(await quote).toHaveURL(quoteUrl)
+  expect(uploaded?.['Drill_NPTH_Through.DRL']).toEqual(files['Drill_NPTH_Through.DRL'])
+  expect(uploaded?.['Fabrication_ColorfulBottomSilkscreen.FCBS']).toBeDefined()
 })
 
 test('pins saved revisions across refresh cancellation, source deletion and workspace restore', async ({ page }) => {
@@ -222,10 +271,180 @@ test('pins saved revisions across refresh cancellation, source deletion and work
   await saved.selectOption({ label: 'Pinned panel restored' })
   await expect(page.getByRole('list', { name: 'Panel designs' })).toContainText('coupon-b')
   await expect(page.getByText(/Source removed. Using pinned revision/)).toBeVisible()
-  await page.getByRole('button', { name: 'Build preview', exact: true }).click()
   await expect(page.getByRole('img', { name: 'Panel front preview' })).toBeVisible({ timeout: camResultTimeout })
+  const downloadButton = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  await expect(downloadButton).toBeEnabled({ timeout: camResultTimeout })
   const zipEvent = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  await downloadButton.click()
   const zip = unzipSync(readFileSync((await (await zipEvent).path())!))
   expect(strFromU8(zip['Drill_PTH_Through.DRL']!)).toContain('X0057.000000Y-016.500000')
+})
+
+test('restores panel edge exclusions from a backup and exports the tab rows shown in the preview', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.goto('/')
+  await importCoupon(page, 'coupon-a')
+  await page.getByRole('button', { name: 'Create panel', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Choose tab edges' }).check()
+  await page.getByText('Adjust placements', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Override tab edges for copy 2' }).check()
+  const copyTwo = page.getByRole('group', { name: 'Allowed tab edges for copy 2' })
+  await copyTwo.getByRole('checkbox', { name: 'Left' }).uncheck()
+  const download = page.getByRole('button', { name: 'Download ZIP' })
+  await expect(page.getByRole('alert')).toContainText('cannot place right tab', { timeout: camResultTimeout })
+  await expect(download).toBeDisabled()
+  await copyTwo.getByRole('checkbox', { name: 'Left' }).check()
+  await page.getByRole('group', { name: 'Allowed tab edges', exact: true }).getByRole('checkbox', { name: 'Top' }).check()
+  await page.getByRole('textbox', { name: 'Panel name' }).fill('Side tabs')
+  await page.getByRole('button', { name: 'Save panel', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Panel saved')
+  await page.getByRole('link', { name: 'Back to editor' }).click()
+  await page.getByRole('button', { name: 'Projects', exact: true }).click()
+  const backupEvent = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export everything' }).click()
+  await page.getByLabel('Choose workspace backup').setInputFiles((await (await backupEvent).path())!)
+  await page.getByRole('button', { name: 'Import backup copies' }).click()
+  await expect(page.getByRole('status')).toContainText('Backup imported as copies')
+  await page.getByRole('link', { name: 'New panel', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Open saved panel' }).selectOption({ label: 'Side tabs restored' })
+  await expect(page.getByRole('checkbox', { name: 'Choose tab edges' })).toBeChecked()
+  await page.getByText('Adjust placements', { exact: true }).click()
+  await expect(copyTwo.getByRole('checkbox', { name: 'Left' })).toBeChecked()
+  await expect(copyTwo.getByRole('checkbox', { name: 'Top' })).not.toBeChecked()
+  await expect(copyTwo.getByRole('checkbox', { name: 'Bottom' })).not.toBeChecked()
+  await expect(download).toBeEnabled({ timeout: camResultTimeout })
+  const preview = page.getByRole('img', { name: 'Panel front preview' })
+  const holes = await preview.locator('mask path[fill="black"]').getAttribute('d')
+  expect(holes).toBeTruthy()
+  const event = page.waitForEvent('download')
+  await download.click()
+  const files = unzipSync(readFileSync((await (await event).path())!))
+  const drill = strFromU8(files['Drill_NPTH_Through.DRL']!)
+  const points = [...drill.matchAll(/^X(-?[\d.]+)Y(-?[\d.]+)$/gm)]
+    .map(([, x, y]) => [Number(x), -Number(y)] as const)
+  expect(points).toHaveLength(50)
+  expect(points.filter(([x, y]) => y === 7.22 && x < 32.5)).toHaveLength(10)
+  expect([...new Set(points.filter(([, y]) => y !== 7.22).map(([x]) => x))].sort((a, b) => a - b))
+    .toEqual([7.22, 32.78, 34.72, 60.28])
+  const centersMatch = await preview.evaluate((_, { holes, points }) => {
+    const context = document.createElement('canvas').getContext('2d')!
+    const cutouts = new Path2D(holes!)
+    return points.every(([x, y]) => context.isPointInPath(cutouts, x, y))
+  }, { holes, points })
+  expect(centersMatch).toBe(true)
+})
+
+test('reopens rounded routing and exports one shared side bridge', async ({ page }) => {
+  await page.goto('/')
+  await importCoupon(page, 'coupon-a')
+  await page.getByRole('button', { name: 'Create panel', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Choose tab edges' }).check()
+  await page.getByRole('checkbox', { name: 'Optimize tabs' }).check()
+  await page.getByLabel('Routing radius (mm)').fill('1')
+  await page.getByLabel('Rail fiducials').selectOption('both')
+  await page.getByRole('textbox', { name: 'Panel name' }).fill('Optimized sides')
+  await page.getByRole('button', { name: 'Save panel', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Panel saved')
+  await page.reload()
+  await page.getByRole('combobox', { name: 'Open saved panel' }).selectOption({ label: 'Optimized sides' })
+  await expect(page.getByRole('checkbox', { name: 'Optimize tabs' })).toBeChecked()
+  await expect(page.getByLabel('Routing radius (mm)')).toHaveValue('1')
+  await expect(page.getByLabel('Rail fiducials')).toHaveValue('both')
+  const download = page.getByRole('button', { name: 'Download ZIP' })
+  await expect(download).toBeEnabled({ timeout: camResultTimeout })
+  await expect(page.getByRole('img', { name: 'Panel front preview' }).locator('circle[r="0.5"]')).toHaveCount(3, { timeout: camResultTimeout })
+  await page.getByRole('button', { name: /^back$/i }).click()
+  await expect(page.getByRole('img', { name: 'Panel back preview' }).locator('circle[r="0.5"]')).toHaveCount(3, { timeout: camResultTimeout })
+  const event = page.waitForEvent('download')
+  await download.click()
+  const files = unzipSync(readFileSync((await (await event).path())!))
+  for (const [layer, diameter] of [
+    ['Gerber_TopLayer.GTL', 1], ['Gerber_BottomLayer.GBL', 1],
+    ['Gerber_TopSolderMaskLayer.GTS', 2], ['Gerber_BottomSolderMaskLayer.GBS', 2],
+  ] as const) {
+    const gerber = strFromU8(files[layer]!)
+    const aperture = new RegExp(`^%ADD(\\d+)C,${diameter}(?:\\.0+)?\\*%$`, 'm').exec(gerber)?.[1]
+    expect(aperture).toBeTruthy()
+    const flashes = gerber.slice(gerber.lastIndexOf(`D${aperture}*\n`))
+    for (const point of ['X0003850000Y-0003850000', 'X0063650000Y-0003850000', 'X0003850000Y-0042150000']) {
+      expect(flashes).toContain(`${point}D03*`)
+    }
+  }
+  const drill = strFromU8(files['Drill_NPTH_Through.DRL']!)
+  expect(drill).toContain('C0000.600000')
+  const rows = Map.groupBy([...drill.matchAll(/^X([\d.]+)Y(-?[\d.]+)$/gm)], ([, x]) => Number(x))
+  expect([...rows.keys()].sort((a, b) => a - b)).toEqual([7.22, 32.78, 34.72, 60.28])
+  for (const row of rows.values()) {
+    const y = row.map(([, , value]) => -Number(value)).sort((a, b) => a - b)
+    expect(y).toHaveLength(5)
+    for (let index = 1; index < y.length; index++) {
+      expect(y[index]! - y[index - 1]!).toBeCloseTo(0.95, 5)
+    }
+  }
+})
+
+test('exports straight-edge V-cuts with centered rail fiducials', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await importCoupon(page, 'coupon-a', true)
+  await page.getByRole('button', { name: 'Create panel', exact: true }).click()
+  await page.getByLabel('Rail width (mm)').fill('8')
+  await page.getByLabel('Routing radius (mm)').fill('2')
+  await page.getByLabel('Separation method').selectOption('vcuts')
+  await page.getByLabel('Rail fiducials').selectOption('both')
+  await expect(page.getByLabel('Routing gap (mm)')).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Choose tab edges' })).toHaveCount(0)
+  await page.getByRole('textbox', { name: 'Panel name' }).fill('V-cut panel')
+  await page.getByRole('button', { name: 'Save panel', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Panel saved')
+  await page.reload()
+  await page.getByRole('combobox', { name: 'Open saved panel' }).selectOption({ label: 'V-cut panel' })
+  await expect(page.getByLabel('Rail width (mm)')).toHaveValue('8')
+  await expect(page.getByLabel('Separation method')).toHaveValue('vcuts')
+  const download = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  await expect(download).toBeEnabled({ timeout: camResultTimeout })
+  const preview = page.getByRole('img', { name: 'Panel front preview' })
+  const lines = preview.getByLabel('V-cut score lines').locator('line')
+  await expect(lines).toHaveCount(6)
+  const dimensions = (await preview.getAttribute('viewBox'))!.split(' ').map(Number)
+  expect(dimensions.slice(2)).toEqual([72, 70])
+  const scoreCoordinates = await lines.evaluateAll(lines => lines.map(line =>
+    ['x1', 'y1', 'x2', 'y2'].map(key => Number(line.getAttribute(key)))))
+  const [left, top, width, height] = (await preview.getAttribute('viewBox'))!.split(' ').map(Number)
+  expect(scoreCoordinates.every(([x1, y1, x2, y2]) => (x1 === x2 && y1 === top && y2 === top! + height!) || (y1 === y2 && x1 === left && x2 === left! + width!))).toBe(true)
+  await expect(preview.locator('circle[r="0.5"]')).toHaveCount(3)
+  const event = page.waitForEvent('download')
+  await download.click()
+  const files = unzipSync(readFileSync((await (await event).path())!))
+  const scoring = strFromU8(files['V_Cuts.gbr']!)
+  const gerberLines = [...scoring.matchAll(/^X(-?\d+)Y(-?\d+)D02\*\nX(-?\d+)Y(-?\d+)D01\*$/gm)]
+    .map(([, x1, y1, x2, y2]) => [Number(x1) / 1e6, -Number(y1) / 1e6 || 0, Number(x2) / 1e6, -Number(y2) / 1e6 || 0])
+  expect(gerberLines).toEqual(scoreCoordinates)
+  const profile = strFromU8(files['Gerber_BoardOutlineLayer.GKO']!)
+  expect(profile).toContain('G04 V-CUT:')
+  for (const line of scoring.matchAll(/^X(-?\d+)Y(-?\d+)D02\*\nX(-?\d+)Y(-?\d+)D01\*$/gm)) {
+    expect(profile).toContain(line[0])
+  }
+  expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).not.toContain('C0000.600000')
+  expect(strFromU8(files['Gerber_BoardOutlineLayer.GKO']!).match(/D01/g)!.length).toBeGreaterThan(10)
+  await page.screenshot({ path: testInfo.outputPath('vcuts-front.png'), fullPage: true })
+})
+
+
+test('routes native corner reliefs in V-cut panels without mouse-bite drills', async ({ page }) => {
+  await page.goto('/')
+  await importCoupon(page, 'coupon-a')
+  await page.getByRole('button', { name: 'Create panel', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: camResultTimeout })
+  await page.getByLabel('Separation method').selectOption('vcuts')
+  const download = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  await expect(download).toBeEnabled({ timeout: camResultTimeout })
+  await expect(page.getByRole('img', { name: 'Panel front preview' }).getByLabel('V-cut score lines').locator('line')).toHaveCount(6)
+  const event = page.waitForEvent('download')
+  await download.click()
+  const files = unzipSync(readFileSync((await (await event).path())!))
+  expect(files['V_Cuts.gbr']).toBeDefined()
+  expect(strFromU8(files['Drill_NPTH_Through.DRL']!)).not.toContain('C0000.600000')
+  await page.getByLabel('Separation method').selectOption('mousebites')
+  await expect(page.getByRole('button', { name: 'Download ZIP', exact: true })).toBeEnabled({ timeout: camResultTimeout })
+  await expect(page.getByRole('img', { name: 'Panel front preview' })).toBeVisible({ timeout: camResultTimeout })
 })

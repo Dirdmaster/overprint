@@ -25,6 +25,7 @@ export default defineNuxtConfig({
   },
   devtools: { enabled: false },
   nitro: {
+    serverAssets: [{ baseName: 'kikit', pattern: '*.py', dir: fileURLToPath(new URL('./native/kikit', import.meta.url)) }],
     ...(target ? { output: { dir: fileURLToPath(new URL(`./.output/${target}`, import.meta.url)) } } : {}),
     ...(target === 'cloudflare' ? {
       entry: fileURLToPath(new URL('./server/cloudflare.ts', import.meta.url)),
@@ -32,6 +33,9 @@ export default defineNuxtConfig({
     } : {}),
   },
   runtimeConfig: {
+    kikitPython: '',
+    kikitTrustedOrigin: '',
+    kikitLocalDev: !target && process.env.OVERPRINT_LOCAL_DEV === '1',
     googleFontsApiKey: '',
     public: {
       sourceDownload: existsSync(new URL('./public/downloads/overprint-source.zip', import.meta.url)),

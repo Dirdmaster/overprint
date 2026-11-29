@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import patch
 
 
 def layer(*statements):
@@ -7,6 +8,37 @@ def layer(*statements):
 
 
 class PanelCamChecks(unittest.TestCase):
+    def test_repeated_previews_reuse_validated_sources_without_mutating_them(self):
+        board = json.loads(fixture_data)["board"]
+        files = deepcopy(board["fabrication"]["files"])
+        files["fabrication/F_Cu.gbr"] = "G04 source reuse regression*\n" + files["fabrication/F_Cu.gbr"]
+        job = {"sources": [{"name": "Cached board", "files": files, "bounds": board["bounds"]}],
+               "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+               "gap": 2.5, "rail": 8, "copperLayers": 2}
+        edited = deepcopy(job)
+        copper = read_gerber("source.gbr", files["fabrication/F_Cu.gbr"])
+        copper.objects.append(Flash(22.5, -35.5, CircleAperture(.5, unit=MM), unit=MM))
+        edited["sources"][0]["files"]["fabrication/F_Cu.gbr"] = write_gerber(copper)
+        with patch.object(GerberFile, "from_string", wraps=GerberFile.from_string) as parser:
+            kikit_request(job)
+            first_parses = parser.call_count
+            self.assertGreater(first_parses, 0)
+            first = build_panel(job)
+            self.assertEqual(parser.call_count, first_parses)
+            rotated = deepcopy(job)
+            rotated["placements"][0]["rotation"] = 90
+            build_panel(rotated)
+            again = build_panel(job)
+            self.assertEqual(parser.call_count, first_parses)
+            self.assertEqual(again["files"], first["files"])
+            changed = build_panel(edited)
+            self.assertGreater(parser.call_count, first_parses)
+            self.assertNotEqual(changed["files"]["fabrication/F_Cu.gbr"], first["files"]["fabrication/F_Cu.gbr"])
+            invalid = deepcopy(job)
+            invalid["sources"][0]["bounds"]["width"] += 1
+            with self.assertRaisesRegex(ValueError, "different coordinates"):
+                build_panel(invalid)
+
     def test_negative_macro_angle_keeps_clearance_candidates(self):
         gerber = read_gerber("macro.gbr", layer(
             "%AMROT*21,1,1,4,0,0,-45*%", "%ADD10ROT*%", "D10*", "X10000000Y10000000D03*"))
@@ -71,7 +103,7 @@ class PanelCamChecks(unittest.TestCase):
         self.assertEqual(len(bites), 10)
         self.assertTrue(all(substrate.contains(bite) and not placement.shape.covers(bite) for bite in bites))
         for row in (bites[:5], bites[5:]):
-            self.assertTrue(all(abs(a.distance(b) - .75) < .001 for a, b in pairwise(row)))
+            self.assertTrue(all(abs(a.distance(b) - .95) < .001 for a, b in pairwise(row)))
 
     def test_rejects_a_board_isolated_in_the_middle_of_a_panel(self):
         source = ({}, {}, box(0, 0, 20, 20), [])
@@ -80,6 +112,316 @@ class PanelCamChecks(unittest.TestCase):
             for i, (x, y) in enumerate(((0, 0), (0, 100), (100, 0), (100, 100), (50, 50)))]
         with self.assertRaisesRegex(ValueError, r"Coupon 5 cannot reach the frame"):
             make_profile(placements, 2.5, 5)
+
+    def test_controlled_edges_and_exclusions_follow_rotation(self):
+        source = ({}, {}, box(0, 0, 30, 24), [])
+        board = Placement(source, {"name": "Connector board", "x": 24, "y": 0, "rotation": 90,
+                                   "tabEdges": ["left", "right"]})
+        _, bites = make_profile([board], 2.5, 5, {"edges": ["top", "bottom"], "count": 2})
+        self.assertEqual(len(bites), 20)
+        self.assertEqual({round(bite.y, 2) for bite in bites}, {-.28, 30.28})
+        self.assertEqual({round(bite.x, 2) for bite in bites}, {
+            6.1, 7.05, 8, 8.95, 9.9, 14.1, 15.05, 16, 16.95, 17.9,
+        })
+
+    def test_controlled_tab_reports_the_copy_and_edge_when_rows_are_unsafe(self):
+        source = ({}, {}, box(0, 0, 8, 8), [])
+        board = Placement(source, {"name": "Small board", "x": 0, "y": 0, "rotation": 0})
+        with self.assertRaisesRegex(ValueError, r"Small board: cannot place right tab 1 safely"):
+            make_profile([board], 2.5, 5, {"edges": ["right"], "count": 4})
+
+    def test_controlled_tab_caps_do_not_extend_past_the_opposite_edge(self):
+        source = ({}, {}, box(0, 0, 2, 30), [])
+        board = Placement(source, {"name": "Narrow board", "x": 0, "y": 0, "rotation": 0})
+        outline, bites = make_profile([board], 2.5, 5, {"edges": ["right"], "count": 2})
+        self.assertEqual(len(bites), 10)
+        self.assertFalse(outline.covers(Point(-.25, 10)))
+
+    def test_controlled_tabs_preserve_routing_clearance_to_a_neighbor(self):
+        profiles = [
+            box(0, 0, 15, 30), box(23, 0, 38, 30),
+            box(0, -20, 38, -2).union(box(17, -3, 21, 7.4)),
+        ]
+        boards = [Placement(({}, {}, shape, []), {
+            "name": f"Board {i + 1}", "x": 0, "y": 0, "rotation": 0,
+            "tabEdges": ["top"] if i == 2 else ["left", "right"],
+        }) for i, shape in enumerate(profiles)]
+        with self.assertRaisesRegex(ValueError, r"Board 1: cannot place right tab 1 safely"):
+            make_profile(boards, 2, 5, {"edges": [], "count": 2})
+
+    def test_controlled_tabs_preserve_routing_clearance_to_their_own_board(self):
+        profile = box(0, 0, 20, 30).union(box(19, 12.6, 23, 17.4))
+        board = Placement(({}, {}, profile, []), {"name": "Stepped board", "x": 0, "y": 0, "rotation": 0})
+        with self.assertRaisesRegex(ValueError, r"Stepped board: cannot place right tab 1 safely"):
+            make_profile([board], 2.5, 5, {"edges": ["right"], "count": 2})
+
+    def test_wide_rail_fiducials_are_centered_and_asymmetric(self):
+        board = json.loads(fixture_data)["board"]
+        job = {
+            "sources": [{"name": "Board", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+            "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+            "gap": 2.5, "rail": 8, "copperLayers": 2, "fiducialSide": "both",
+        }
+        result = build_panel(job)
+        left, top, right, bottom = result["bounds"]
+        self.assertEqual(result["fiducials"]["points"], [
+            (left + 4, top + 4), (right - 4, top + 9), (left + 4, bottom - 4),
+        ])
+
+    def test_vcuts_export_full_panel_scores_for_straight_profiles(self):
+        board = json.loads(fixture_data)["board"]
+        # The coupon has an acute native edge relief, unsuitable for zero-gap scoring.
+        # Use its rectangular envelope here to exercise the valid score/export path.
+        source = load_source({"files": board["fabrication"]["files"], "bounds": board["bounds"]})
+        straight_source = (source[0], source[1], box(*source[2].bounds), source[3])
+        with patch.dict(globals(), {"load_source": lambda _: straight_source}):
+            result = build_panel({
+                "sources": [{"name": "Board", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+                "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                "gap": 2.5, "rail": 8, "copperLayers": 2, "routingRadius": 1,
+                "tabs": {"mode": "optimized", "edges": ["left", "right"]}, "separation": "vcuts",
+                "fiducialSide": "both",
+            })
+        self.assertEqual(result["bites"], [])
+        left, top, right, bottom = result["bounds"]
+        self.assertGreaterEqual(right - left, 70)
+        self.assertGreaterEqual(bottom - top, 70)
+        self.assertEqual(len(result["scores"]), 4)
+        inner = load_source({"files": board["fabrication"]["files"], "bounds": board["bounds"]})[2].bounds
+        self.assertEqual(result["fiducials"]["points"][0], (
+            (left + inner[0] - 2) / 2, (top + inner[1] - 2) / 2,
+        ))
+        for start, end in result["scores"]:
+            self.assertTrue((start[1] == top and end[1] == bottom) or
+                            (start[0] == left and end[0] == right))
+        self.assertIn("fabrication/V_Cuts.gbr", result["files"])
+        scores = read_gerber("scores.gbr", result["files"]["fabrication/V_Cuts.gbr"])
+        self.assertEqual(len(scores.objects), 4)
+        self.assertEqual(result["localOutlines"][0], rings(straight_source[2]))
+
+    def test_hybrid_vcuts_preserve_rounded_boards_with_two_mm_sacrificial_strips(self):
+        native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
+        source = ({}, {}, native, [])
+        job = {"sources": [{"name": "Rounded board"}],
+               "placements": [{"source": 0, "x": x, "y": 0, "rotation": 0} for x in (0, 27)],
+               "gap": 2, "rail": 5, "copperLayers": 2, "separation": "vcuts"}
+        with patch.dict(globals(), {"load_source": lambda _: source}):
+            for engine in ("browser", "kikit"):
+                with self.subTest(engine=engine):
+                    job["engine"] = engine
+                    boards = [Placement(source, {**p, "name": "Rounded"}) for p in job["placements"]]
+                    profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+                    job["geometry"] = {"engine": "kikit", "version": "test", "outline": rings(profile),
+                                       "bites": [], "scores": [list(line.coords) for line in score_lines(boards, profile.bounds)]}
+                    result = build_panel(job)
+                    routed = Polygon(result["outline"][0], result["outline"][1:])
+                    self.assertEqual(result["bites"], [])
+                    self.assertEqual(len(result["scores"]), 6)
+                    for board in boards:
+                        self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
+                        self.assertLess(routed.intersection(box(*board.shape.bounds)).symmetric_difference(board.shape).area, ARC_ERROR)
+                    check_routing_access(routed, boards, "vcuts")
+                    # Corner routes overrun into sacrificial stock instead of leaving sharp tips.
+                    self.assertGreater(profile.difference(routed).area, .1)
+                    exported = read_gerber(PROFILE, result["files"][PROFILE])
+                    self.assertTrue(any(isinstance(obj, Line) for obj in exported.objects))
+
+    def test_native_vcut_construction_seams_do_not_become_milling_slots(self):
+        native = set_precision(box(2, 2, 23, 42).buffer(2, quad_segs=18), RESOLUTION)
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": "Rounded", "x": x, "y": 0, "rotation": 0}) for x in (0, 27)]
+        profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+        seam = box(0, -2.001, 52, -2)
+        native_profile = profile.difference(seam)
+        with self.assertRaisesRegex(ValueError, "1 mm cutter"):
+            check_routing_access(native_profile, boards, "vcuts")
+        routed = route_vcut_corners(native_profile, boards)
+        self.assertTrue(routed.covers(seam), "KiKit construction seams must remain solid scored stock")
+        for board in boards:
+            self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
+        check_routing_access(routed, boards, "vcuts")
+
+    def test_hybrid_vcuts_clear_four_way_corner_waste_without_detaching_boards(self):
+        native = set_precision(box(2, 2, 23, 42).buffer(2, quad_segs=18), RESOLUTION)
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": "Rounded", "x": x, "y": y, "rotation": 0})
+                  for y in (0, 46) for x in (0, 27, 54)]
+        profile, _ = make_profile(boards, 2, 5, None, "vcuts")
+        routed = route_vcut_corners(profile, boards)
+        self.assertEqual(routed.geom_type, "Polygon")
+        for board in boards:
+            self.assertTrue(routed.buffer(ARC_ERROR).covers(board.shape))
+        check_routing_access(routed, boards, "vcuts")
+        self.assertFalse(routed.covers(Point(26, 45)))
+        self.assertFalse(routed.covers(Point(53, 45)))
+
+    def test_export_rejects_unreachable_rounded_vcut_pockets_for_both_engines(self):
+        native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
+        source = ({}, {}, native, [])
+        job = {"sources": [{"name": "Rounded board"}],
+               "placements": [{"source": 0, "x": x, "y": 0, "rotation": 0} for x in (0, 25)],
+               "gap": 2.5, "rail": 5, "copperLayers": 2, "separation": "vcuts"}
+        with patch.dict(globals(), {"load_source": lambda _: source}):
+            for engine in ("browser", "kikit"):
+                with self.subTest(engine=engine):
+                    job["engine"] = engine
+                    boards = [Placement(source, {**p, "name": "Rounded"}) for p in job["placements"]]
+                    profile, _ = make_profile(boards, 2.5, 5, None, "vcuts")
+                    job["geometry"] = {"engine": "kikit", "version": "test", "outline": rings(profile),
+                                       "bites": [], "scores": [list(line.coords) for line in score_lines(boards, profile.bounds)]}
+                    with self.assertRaisesRegex(ValueError, "1 mm cutter.*sacrificial strips"):
+                        build_panel(job)
+
+    def test_export_rounds_default_routes_and_preserves_separately_tooled_source_slots(self):
+        native = set_precision(box(1, 1, 24, 43).buffer(1, quad_segs=32), RESOLUTION)
+        job = {"sources": [{"name": "Rounded board"}],
+               "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+               "gap": 2.5, "rail": 5, "copperLayers": 2, "routingRadius": 0,
+               "tabs": {"mode": "optimized", "edges": ["left", "right"]}}
+        with patch.dict(globals(), {"load_source": lambda _: ({}, {}, native, [])}):
+            result = build_panel(job)
+        profile = Polygon(result["outline"][0], result["outline"][1:])
+        inaccessible = set_precision(profile.buffer(.499, quad_segs=32).buffer(-.499, quad_segs=32), RESOLUTION).difference(set_precision(profile, RESOLUTION))
+        self.assertTrue(inaccessible.buffer(-.02).is_empty)
+        self.assertTrue(profile.buffer(ARC_ERROR).covers(native))
+        exported = profile_shape(read_gerber(PROFILE, result["files"][PROFILE]))
+        self.assertLess(exported.symmetric_difference(profile).area, ARC_ERROR)
+        check_routing_access(exported, [], "mousebites")
+        # A tab near a convex native corner must not restore an unreachable notch.
+        with patch.dict(globals(), {"load_source": lambda _: ({}, {}, native, [])}):
+            with self.assertRaisesRegex(ValueError, "1 mm cutter"):
+                build_panel({**job, "tabs": None})
+        slotted = native.difference(box(10, 3, 14, 3.8))
+        with patch.dict(globals(), {"load_source": lambda _: ({}, {}, slotted, [])}):
+            slotted_result = build_panel(job)
+            self.assertTrue(any(Polygon(ring).equals(box(10, 3, 14, 3.8)) for ring in slotted_result["outline"][1:]))
+        with self.assertRaisesRegex(ValueError, "1 mm cutter"):
+            check_routing_access(box(0, 0, 10, 10).difference(box(3, 3, 7, 3.8)), [], "mousebites")
+
+    def test_native_mouse_bite_centers_must_be_in_the_sacrificial_tab(self):
+        native = box(0, 0, 25, 44)
+        board = Placement(({}, {}, native, []), {"name": "Board", "x": 0, "y": 0, "rotation": 0})
+        geometry = {"engine": "kikit", "version": "test", "outline": rings(box(-2, -2, 27, 46)),
+                    "bites": [[24.72, 22]], "scores": []}
+        with self.assertRaisesRegex(ValueError, "outside the source PCB"):
+            checked_kikit_geometry({"geometry": geometry}, [board])
+        geometry["bites"] = [[25.28, 22]]
+        _, bites, _ = checked_kikit_geometry({"geometry": geometry}, [board])
+        self.assertAlmostEqual(bites[0].distance(native), .28)
+
+    def test_routing_check_uses_the_selected_larger_cutter(self):
+        channel = LineString([(3, 3), (7, 3)]).buffer(.75, quad_segs=32)
+        profile = box(0, 0, 10, 10).difference(channel)
+        check_routing_access(profile, [], "mousebites", .5)
+        with self.assertRaisesRegex(ValueError, "2 mm cutter"):
+            check_routing_access(profile, [], "mousebites", 1)
+
+    def test_zero_gap_scores_fill_sheet_without_bridges(self):
+        native = box(1, 1, 24, 43).buffer(1, quad_segs=16).difference(box(10, 3, 15, 4))
+        source = ({}, {}, native, [])
+        boards = [Placement(source, {"name": f"Board {i}", "x": x, "y": 0, "rotation": 0})
+                  for i, x in enumerate((0, 25))]
+        profile, bites = make_profile(boards, 2.5, 8, {"edges": [], "count": 0}, "vcuts")
+        self.assertEqual(bites, [])
+        self.assertEqual(profile.bounds, (-10, -13, 60, 57))
+        cells = unary_union([box(*board.shape.bounds) for board in boards])
+        sheet = box(*profile.bounds)
+        expected = sheet.difference(cells.difference(unary_union([board.shape for board in boards])))
+        self.assertTrue(profile.equals(expected))
+        self.assertTrue(profile.is_valid)
+        # No long routing slots alongside the scored shared edge.
+        self.assertTrue(profile.covers(box(24.5, 2, 25.5, 42)))
+        scores = score_lines(boards, profile.bounds)
+        self.assertEqual(len(scores), 5)
+        self.assertEqual([line.coords[0][0] for line in scores[:3]], [0, 25, 50])
+
+    def test_full_length_score_rejects_a_board_in_its_path(self):
+        source = ({}, {}, box(0, 0, 25, 44), [])
+        first = Placement(source, {"name": "First", "x": 0, "y": 0, "rotation": 0})
+        second = Placement(source, {"name": "Obstructing", "x": -10, "y": 50, "rotation": 0})
+        _, bites = make_profile([first], 2.5, 8, {"edges": ["left", "right"], "count": 1})
+        with self.assertRaisesRegex(ValueError, "crosses Obstructing"):
+            score_lines([first, second], (-20, -10, 40, 100), bites)
+
+    def test_score_clearance_rejects_copper_near_a_board_edge(self):
+        copper = ClearanceLayer([Flash(.3, -22, CircleAperture(.2, unit=MM), unit=MM)])
+        source = ({}, {}, box(0, 0, 25, 44), [copper])
+        board = Placement(source, {"name": "Edge copper", "x": 0, "y": 0, "rotation": 0})
+        # Place the bridge elsewhere so tab drills themselves are clear.
+        _, bites = make_profile([board], 2.5, 8, {"edges": ["left", "right"], "count": 2})
+        with self.assertRaisesRegex(ValueError, "0.4 mm copper"):
+            score_lines([board], (-10, -10, 35, 54), bites)
+
+    def test_rounds_tab_shoulders_without_changing_native_cutouts(self):
+        slot = box(8, 8, 12, 8.8)
+        source = ({}, {}, box(0, 0, 20, 20).difference(slot), [])
+        board = Placement(source, {"name": "Slotted board", "x": 0, "y": 0, "rotation": 0})
+        square, bites = make_profile([board], 2, 5, {"edges": ["left", "right"], "count": 1})
+        rounded = round_routing_corners(square, [board], 1)
+        self.assertTrue(rounded.is_valid)
+        self.assertEqual(rounded.bounds, square.bounds)
+        self.assertEqual(len(rounded.interiors), len(square.interiors))
+        self.assertTrue(any(Polygon(ring).equals(slot) for ring in rounded.interiors))
+        self.assertTrue(rounded.covers(board.shape))
+        self.assertTrue(all(rounded.covers(bite) for bite in bites))
+        shoulder = Point(-.1, 7.45)
+        self.assertFalse(square.covers(shoulder))
+        self.assertTrue(rounded.covers(shoulder))
+        self.assertFalse(rounded.covers(Point(-1, 5)))
+
+    def test_rounding_rejects_a_route_that_would_split_at_a_pinch(self):
+        opening = box(2, 2, 6, 6).union(box(6, 3, 8, 4)).union(box(8, 2, 12, 6))
+        outline = box(0, 0, 14, 8).difference(opening)
+        with self.assertRaisesRegex(ValueError, "routing radius is too large"):
+            round_routing_corners(outline, [], 1)
+
+    def test_optimized_tabs_share_one_bridge_and_use_opposing_supports(self):
+        source = ({}, {}, box(0, 0, 25, 44), [])
+        boards = [Placement(source, {"name": f"Board {i}", "x": x, "y": 0, "rotation": 0})
+                  for i, x in enumerate((0, 27.5))]
+        outline, bites = make_profile(boards, 2.5, 5, {"mode": "optimized", "edges": ["left", "right"]})
+        self.assertEqual(len(bites), 20)
+        self.assertEqual({round(bite.x, 2) for bite in bites}, {-.28, 25.28, 27.22, 52.78})
+        self.assertEqual({round(bite.y, 2) for bite in bites}, {20.1, 21.05, 22, 22.95, 23.9})
+        self.assertEqual(len(outline.interiors), 2)
+
+    def test_optimized_tabs_check_routing_between_exposed_bridges(self):
+        source = ({}, {}, box(0, 0, 9, 9), [])
+        board = Placement(source, {"name": "Small board", "x": 0, "y": 0, "rotation": 0})
+        _, bites = make_profile([board], 2.5, 5, {"mode": "optimized", "edges": ["top", "left"]})
+        self.assertEqual(sum(bite.x < 0 for bite in bites), 5)
+        self.assertEqual(sum(bite.y < 0 for bite in bites), 5)
+
+    def test_optimized_tabs_move_when_a_drill_blocks_the_midpoint(self):
+        drill = ExcellonTool(.6, plated=False, unit=MM)
+        keepout = ClearanceLayer([Flash(.31, -15.5, drill, unit=MM)])
+        source = ({}, {}, box(0, 0, 25, 31), [keepout])
+        board = Placement(source, {"name": "Board", "x": 0, "y": 0, "rotation": 0})
+        _, bites = make_profile([board], 2.5, 5, {"mode": "optimized", "edges": ["left", "right"]})
+        left = [bite for bite in bites if bite.x < 0]
+        self.assertEqual(len(bites), 10)
+        self.assertEqual(len(left), 5)
+        self.assertTrue(all(bite.distance(Point(.31, 15.5)) >= .85 for bite in left))
+        self.assertNotAlmostEqual(sum(bite.y for bite in left) / 5, 15.5)
+
+    def test_excluding_the_connector_edge_keeps_its_drill_clear_of_mouse_bites(self):
+        board = json.loads(fixture_data)["board"]
+        files = board["fabrication"]["files"]
+        files["fabrication/drill-0.drl"] = (
+            "M48\n; #@! TF.FileFunction,NonPlated,1,2,NPTH\n"
+            "METRIC\nT1C0.6\n%\nT1\nX18.333333Y-50.690000\nM30\n"
+        )
+        job = {
+            "sources": [{"name": "Connector board", "files": files, "bounds": board["bounds"]}],
+            "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+            "gap": 2.5, "rail": 5, "copperLayers": 2, "tabs": {"edges": ["left", "right"], "count": 2},
+        }
+        result = build_panel(job)
+        self.assertEqual(len(result["bites"]), 20)
+        self.assertTrue(all(y < 50 for _, y in result["bites"]))
+        job["tabs"]["edges"] = ["top", "bottom"]
+        with self.assertRaisesRegex(ValueError, r"Connector board .* cannot place bottom tab 1 safely"):
+            build_panel(job)
 
 
 suite = unittest.defaultTestLoader.loadTestsFromTestCase(PanelCamChecks)
