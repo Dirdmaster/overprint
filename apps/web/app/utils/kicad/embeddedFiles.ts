@@ -2,7 +2,7 @@ import { decompress } from 'fzstd'
 import { atom, child, children, type SExpr } from './sexpr.ts'
 const LIMIT = 16 * 1024 * 1024
 
-// MurmurHash3 x64/128 with KiCad's seed and legacy tail padding convention.
+// MurmurHash3 x64/128 with KiCad's seed and support for its legacy tail padding.
 // The underlying MurmurHash3 algorithm is public domain (Austin Appleby).
 const murmur = (bytes: Uint8Array) => {
   const mask = (1n << 64n) - 1n, c1 = 0x87c37b91114253d5n, c2 = 0x4cf5ad432745937fn
@@ -18,16 +18,18 @@ const murmur = (bytes: Uint8Array) => {
     h2 = u(u(rot(h2, 31n) + h1) * 5n + 0x38495ab5n)
   }
   const remaining = bytes.length - offset
-  const length = bytes.length + (remaining ? 4 - remaining % 4 : 0)
-  // KiCad's legacy hash discards a tail when padding brings it to 16 bytes.
-  if (length % 16) {
-    if (remaining > 8) h2 ^= u(rot(u(word(offset + 8, bytes.length) * c2), 33n) * c1)
-    if (remaining) h1 ^= u(rot(u(word(offset, Math.min(offset + 8, bytes.length)) * c1), 31n) * c2)
+  const tail1 = remaining ? u(rot(u(word(offset, Math.min(offset + 8, bytes.length)) * c1), 31n) * c2) : 0n
+  const tail2 = remaining > 8 ? u(rot(u(word(offset + 8, bytes.length) * c2), 33n) * c1) : 0n
+  const digest = (length: number) => {
+    // KiCad's legacy hash discards a tail when padding brings it to 16 bytes.
+    let a = h1 ^ BigInt(length), b = h2 ^ BigInt(length)
+    if (length % 16) { a ^= tail1; b ^= tail2 }
+    a = u(a + b); b = u(b + a); a = mix(a); b = mix(b)
+    a = u(a + b); b = u(b + a)
+    return a.toString(16).padStart(16, '0') + b.toString(16).padStart(16, '0')
   }
-  h1 ^= BigInt(length); h2 ^= BigInt(length)
-  h1 = u(h1 + h2); h2 = u(h2 + h1); h1 = mix(h1); h2 = mix(h2)
-  h1 = u(h1 + h2); h2 = u(h2 + h1)
-  return h1.toString(16).padStart(16, '0') + h2.toString(16).padStart(16, '0')
+  const legacyLength = bytes.length + (remaining ? 4 - remaining % 4 : 0)
+  return [digest(bytes.length), digest(legacyLength)]
 }
 
 /** Decode a single bounded, dictionary-free Zstd frame as emitted by KiCad. */
@@ -82,10 +84,10 @@ export const embeddedFileReader = (board: SExpr) => {
       const bytes = decode(text.slice(1, -1))
       total += bytes.length
       if (total > 32 * 1024 * 1024) throw new Error('Embedded models exceed the 32 MB total decoded limit.')
-      const actual = expected.length === 64
-        ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)), b => b.toString(16).padStart(2, '0')).join('')
-        : murmur(bytes)
-      if (actual !== expected) throw new Error('Embedded model checksum mismatch.')
+      const matchesChecksum = expected.length === 64
+        ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)), b => b.toString(16).padStart(2, '0')).join('') === expected
+        : expected.length === 32 && murmur(bytes).includes(expected)
+      if (!matchesChecksum) throw new Error('Embedded model checksum mismatch.')
       decoded.set(key, bytes)
       return bytes
     })())

@@ -6,6 +6,8 @@ The extractor accepts the KiCad 6 through 10 S-expression format and emits the e
 
 Supported geometry includes lines, rectangles, polygons, three-point arcs, circles, Bezier curves, rotated/flipped footprints, circle/rectangular/oval/roundrect/trapezoidal/custom pads, mask margins, through vias, saved zone fills, and Newstroke text with rotation, justification and mirroring. Local zero mask margins inherit footprint or board values. Explicit via tenting and saved board defaults are respected.
 
+The browser also accepts Backplane KiCad PCB format `20261031`, verified with `10.99.0-bp.13.1`. Footprint translation and rotation apply to both geometry and embedded models. Footprints with non-unit scale require a native export.
+
 ## Limits
 
 - Outline endpoints within 0.01 mm are joined for the browser preview. Larger gaps and ambiguous joins stop import. This does not repair the source PCB.

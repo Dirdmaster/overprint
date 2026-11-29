@@ -14,6 +14,23 @@ test('imports native embedded STEP components as a self-contained assembled boar
   assert.ok(decodeGlb(board.models!.glb!, board.models!.encoding).length > 100)
 })
 
+test('preserves embedded model placement and validates the checksum in Backplane KiCad files', async () => {
+  // Header, placements and checksum emitted by Backplane KiCad 10.99.0-bp.13.1.
+  const checksum = 'F98A46537AACB60263D916D9FD039186'
+  const backplane = fixture.replace('(version 20260206)', '(version 20261031)')
+    .replace('(generator_version "10.0")', '(generator_version "10.99")')
+    .replace('(at 20 20 30)', '(transform (translate 20 20) (rotate 30) (scale 1 1))')
+    .replace('(at 40 35 120)', '(transform (translate 40 35) (rotate 120) (scale 1 1))')
+    .replace(/\(checksum "[a-f\d]+"\)/, `(checksum "${checksum}")`)
+  const load = (text: string) => extractKicadBoardWithModels(text, 'embedded.kicad_pcb', () => {}, async bytes => converter.ReadStepFile(bytes, {}))
+  const stock = await load(fixture)
+  assert.equal(stock.models?.status, 'ready')
+  assert.deepEqual(await load(backplane), stock)
+  const invalid = await load(backplane.replace(checksum, '0'.repeat(32)))
+  assert.equal(invalid.models?.status, 'unavailable')
+  assert.equal(invalid.models?.missing[0]?.reason, 'Embedded model checksum mismatch.')
+})
+
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Box3, Vector3 } from 'three'
 const meshPoints = async (bytes: Uint8Array) => {
