@@ -130,7 +130,7 @@ test('exports a repeated asymmetric panel directly from an Overprint project', a
 
 })
 
-test('exports a mixed panel with one individually rotated saved board', async ({ page, context }, testInfo) => {
+test('exports an automatically packed mixed panel with matching artwork and fabrication', async ({ page, context }, testInfo) => {
   test.setTimeout(90_000)
   await captureColorKeys(page)
   await page.goto('/')
@@ -147,18 +147,9 @@ test('exports a mixed panel with one individually rotated saved board', async ({
   await expect(downloadButton).toBeEnabled({ timeout: camResultTimeout })
   await expect(sendButton).toBeEnabled()
   await expect(page.getByRole('checkbox', { name: /same board material/ })).not.toBeChecked()
-  await page.getByText('Adjust placements', { exact: true }).click()
-  await page.getByLabel('Copy 2 rotation').selectOption('180')
-  const x = page.getByLabel('Copy 2 X (mm)', { exact: true })
-  await x.fill('30')
-  await x.press('Tab')
-  await expect(page.getByRole('alert')).toContainText('overlap or leave less than', { timeout: camResultTimeout })
-  await expect(downloadButton).toBeDisabled()
-  await x.fill('35')
-  await x.press('Tab')
-  await expect(downloadButton).toBeEnabled({ timeout: camResultTimeout })
+  await expect(page.getByText('Per-copy tab edges', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('img', { name: 'Panel front preview' }).locator('use')).toHaveCount(2, { timeout: camResultTimeout })
-  await expect(page.getByText(/72.50 × 46.00 mm.*2 copies.*2 designs/)).toBeVisible({ timeout: camResultTimeout })
+  await expect(page.getByText(/45.00 × 70.50 mm.*2 copies.*2 designs/)).toBeVisible({ timeout: camResultTimeout })
   const routedOutline = await page.getByRole('img', { name: 'Panel front preview' })
     .locator('mask path[fill="white"]').getAttribute('d')
   await page.screenshot({ path: testInfo.outputPath('mixed-front.png'), fullPage: true })
@@ -176,17 +167,17 @@ test('exports a mixed panel with one individually rotated saved board', async ({
   const preview = [...routedOutline!.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)]
     .map(([, x, y]) => [Math.round(Number(x) * 1e6), Math.round(Number(y) * 1e6)])
   expect(exported).toEqual(preview)
-  expect(strFromU8(files['Gerber_TopLayer.GTL']!)).toContain('X0057000000Y-0016500000D03')
-  expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).toContain('X0057000000Y-0016500000D03')
+  expect(strFromU8(files['Gerber_TopLayer.GTL']!)).toContain('X0015500000Y-0054000000D03')
+  expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).toContain('X0015500000Y-0054000000D03')
   expect(strFromU8(files['Gerber_TopLayer.GTL']!)).toContain('G36*')
   expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).toContain('G36*')
-  expect(strFromU8(files['Drill_PTH_Through.DRL']!)).toContain('X0057.000000Y-016.500000')
+  expect(strFromU8(files['Drill_PTH_Through.DRL']!)).toContain('X0015.500000Y-054.000000')
   const transparent = [0, 0, 0, 0], green = [21, 123, 48, 255], blue = [32, 76, 187, 255]
   await checkColor(page, files, 0, [
-    [1, 1, transparent], [9.5, 11.5, green], [57, 16.5, transparent], [60.5, 19.2, green], [53, 16.5, blue], [53, 14.5, transparent],
+    [1, 1, transparent], [9.5, 11.5, green], [15.5, 54, transparent], [12, 51.3, green], [19.5, 54, blue], [19.5, 56, transparent],
   ])
   await checkColor(page, files, 1, [
-    [1, 1, transparent], [17.5, 11.5, green], [57, 16.5, transparent], [53, 19.2, green], [60.5, 16.5, blue], [53, 14.5, blue],
+    [1, 1, transparent], [17.5, 11.5, green], [15.5, 54, transparent], [19.5, 51.3, green], [12, 54, blue], [19.5, 56, blue],
   ])
 
   const quoteUrl = 'https://cart.jlcpcb.com/quote/?homeUploadNum=panel-fixture'
@@ -219,8 +210,6 @@ test('pins saved revisions across refresh cancellation, source deletion and work
   await page.getByLabel('Add saved project').selectOption({ label: 'coupon-b' })
   await page.getByLabel('coupon-a copies', { exact: true }).fill('1')
   await page.getByRole('checkbox', { name: /same board material/ }).check()
-  await page.getByText('Adjust placements', { exact: true }).click()
-  await page.getByLabel('Copy 2 rotation').selectOption('180')
   await page.getByLabel('Panel name', { exact: true }).fill('Pinned panel')
   await page.getByRole('button', { name: 'Save panel', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Panel saved')
@@ -240,9 +229,8 @@ test('pins saved revisions across refresh cancellation, source deletion and work
   const saved = page.getByRole('combobox', { name: 'Open saved panel', exact: true })
   await saved.selectOption({ label: 'Pinned panel' })
   await expect(page.getByRole('status')).toContainText('Panel reopened')
-  await page.getByText('Adjust placements', { exact: true }).click()
-  await expect(page.getByLabel('Copy 2 rotation')).toHaveValue('180')
-  await expect(page.getByLabel('Copy 2 X (mm)', { exact: true })).toHaveValue('35')
+  await expect(page.getByRole('img', { name: 'Panel front preview' })).toBeVisible({ timeout: camResultTimeout })
+  await expect(page.getByRole('img', { name: 'Panel front preview' }).locator('g[transform="translate(-2.5 21) rotate(0)"]')).toHaveCount(1)
   await page.getByRole('button', { name: 'Review newer revision' }).click()
   await expect(page.getByText(/Previewing the newer revision of Changed source B/)).toBeVisible({ timeout: camResultTimeout })
   await page.getByRole('button', { name: 'Cancel refresh', exact: true }).click()
@@ -277,7 +265,7 @@ test('pins saved revisions across refresh cancellation, source deletion and work
   const zipEvent = page.waitForEvent('download')
   await downloadButton.click()
   const zip = unzipSync(readFileSync((await (await zipEvent).path())!))
-  expect(strFromU8(zip['Drill_PTH_Through.DRL']!)).toContain('X0057.000000Y-016.500000')
+  expect(strFromU8(zip['Drill_PTH_Through.DRL']!)).toContain('X0015.500000Y-054.000000')
 })
 
 test('restores panel edge exclusions from a backup and exports the tab rows shown in the preview', async ({ page }) => {
@@ -286,7 +274,7 @@ test('restores panel edge exclusions from a backup and exports the tab rows show
   await importCoupon(page, 'coupon-a')
   await page.getByRole('button', { name: 'Create panel', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Choose tab edges' }).check()
-  await page.getByText('Adjust placements', { exact: true }).click()
+  await page.getByText('Per-copy tab edges', { exact: true }).click()
   await page.getByRole('checkbox', { name: 'Override tab edges for copy 2' }).check()
   const copyTwo = page.getByRole('group', { name: 'Allowed tab edges for copy 2' })
   await copyTwo.getByRole('checkbox', { name: 'Left' }).uncheck()
@@ -308,7 +296,7 @@ test('restores panel edge exclusions from a backup and exports the tab rows show
   await page.getByRole('link', { name: 'New panel', exact: true }).click()
   await page.getByRole('combobox', { name: 'Open saved panel' }).selectOption({ label: 'Side tabs restored' })
   await expect(page.getByRole('checkbox', { name: 'Choose tab edges' })).toBeChecked()
-  await page.getByText('Adjust placements', { exact: true }).click()
+  await page.getByText('Per-copy tab edges', { exact: true }).click()
   await expect(copyTwo.getByRole('checkbox', { name: 'Left' })).toBeChecked()
   await expect(copyTwo.getByRole('checkbox', { name: 'Top' })).not.toBeChecked()
   await expect(copyTwo.getByRole('checkbox', { name: 'Bottom' })).not.toBeChecked()

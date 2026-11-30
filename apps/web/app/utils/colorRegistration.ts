@@ -43,7 +43,7 @@ export const colorRegistration = (board: BoardPackage) => {
   const profile = polygonRings(board.outline)
   const clipper = new ClipperLib.Clipper()
   clipper.AddPaths(profile, ClipperLib.PolyType.ptSubject, true)
-  if (board.holes) clipper.AddPaths(polygonRings(board.holes), ClipperLib.PolyType.ptClip, true)
+  if (board.holes.trim()) clipper.AddPaths(polygonRings(board.holes), ClipperLib.PolyType.ptClip, true)
   const material: ClipperLib.Paths = []
   clipper.Execute(ClipperLib.ClipType.ctDifference, material, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd)
   const { x, y, width, height } = board.bounds

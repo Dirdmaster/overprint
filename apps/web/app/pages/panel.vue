@@ -12,7 +12,6 @@ definePageMeta({ layout: false })
 const {
   missingPcbSources,
   attachPcbSource,
-  adjusted,
   addProject,
   available,
   bounds,
@@ -55,11 +54,9 @@ const {
   savedPanelId,
   savedPanels,
   selected,
-  setPlacement,
   setQuantity,
   setTabOverride,
   side,
-  sources,
   stackupConfirmed,
   tabCount,
   tabEdges,
@@ -193,13 +190,10 @@ const showJlcExport = () => {
             </li>
           </ul>
           <div
-            class="grid gap-3"
-            :class="mixed ? 'grid-cols-1' : 'grid-cols-2'"
+            v-if="!mixed"
+            class="grid grid-cols-2 gap-3"
           >
-            <label
-              v-if="!mixed"
-              class="grid gap-1 text-sm"
-            >
+            <label class="grid gap-1 text-sm">
               {{ $t('panel.rows') }}
               <input
                 v-model.number="rows"
@@ -220,6 +214,12 @@ const showJlcExport = () => {
               />
             </label>
           </div>
+          <p
+            v-else
+            class="text-sm text-muted"
+          >
+            {{ $t('panel.automaticPacking') }}
+          </p>
           <label class="grid gap-1 text-sm">
             {{ $t('panel.engine') }}
             <select
@@ -397,20 +397,15 @@ const showJlcExport = () => {
           </div>
           <PanelPlacements
             v-if="
-              (mixed || (engine === 'browser' && controlledTabs && separation === 'mousebites')) &&
+              engine === 'browser' &&
+              controlledTabs &&
+              separation === 'mousebites' &&
               layout?.placements
             "
             :placements="layout.placements"
-            :sources="sources"
             :names="designs.map((design) => design.record.name)"
-            :tab-edges="
-              engine === 'browser' && controlledTabs && separation === 'mousebites'
-                ? tabEdges
-                : undefined
-            "
-            @edit="setPlacement"
+            :tab-edges="tabEdges"
             @override-tabs="setTabOverride"
-            @reset="adjusted = undefined"
           />
         </fieldset>
         <p

@@ -61,7 +61,7 @@ export const buildPanel = async (name: string, projects: Composition[], placemen
     name,
     bounds: { x, y, width: right - x, height: bottom - y },
     outline: ringPath(cam.outline),
-    holes: [biteHoles, ...ink.map(placement => placedPath(placement.project.board.holes, placement))].join(' '),
+    holes: [biteHoles, ...ink.map(placement => placedPath(placement.project.board.holes, placement))].filter(path => path.trim()).join(' '),
     layers: {},
   }
   const project: Composition = {

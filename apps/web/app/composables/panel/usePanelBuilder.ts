@@ -1,5 +1,6 @@
 import { disposePanelCam } from '~/utils/panel/panelCam'
 import { buildPanel } from '~/utils/panel/panelExport'
+import { packPanel } from '~/utils/panel/panelPacking'
 import {
   REQUIRED_PANEL_FRAME,
   type PanelEngine,
@@ -14,7 +15,6 @@ import {
   type TabEdge,
   type FiducialSide,
   type PanelTabs,
-  type Rotation,
   type PanelPlacement
 } from '~/utils/panel/panelLayout'
 import {
@@ -142,8 +142,9 @@ export const usePanelBuilder = () => {
       if (tabs.value && !validPanelTabs(tabs.value)) throw new Error(t('panel.invalidTabCount'))
       if (!mixed.value && (!Number.isInteger(rows.value) || rows.value < 1))
         throw new Error(t('panel.invalidRows'))
-      const startingLayout = layoutPanel(sources.value, { columns: columns.value, gap: gap.value, railWidth: railWidth.value, separation: separation.value, frame: frame })
-      const positioned = adjusted.value ?? startingLayout
+      const settings = { gap: gap.value, railWidth: railWidth.value, separation: separation.value, frame }
+      const positioned = mixed.value ? packPanel(sources.value, settings)
+        : adjusted.value ?? layoutPanel(sources.value, { ...settings, columns: columns.value })
       const placements = positioned.map((placement, index) => ({
         ...placement, tabEdges: tabOverrides.value[copyKey(positioned, index)]
       }))
@@ -253,9 +254,6 @@ export const usePanelBuilder = () => {
     )
   }
 
-  const placementBounds = (placement: PanelPlacement) =>
-    placedBounds(sources.value[placement.source]!.bounds, placement)
-
   const setTabOverride = (index: number, edges: TabEdge[] | undefined) => {
     if (!layout.value?.placements?.[index]) return
     const key = copyKey(layout.value.placements, index)
@@ -263,24 +261,6 @@ export const usePanelBuilder = () => {
     if (edges) next[key] = [...edges]
     else delete next[key]
     tabOverrides.value = next
-  }
-
-  const setPlacement = (index: number, field: 'x' | 'y' | 'rotation', value: number) => {
-    if (!Number.isFinite(value) || Math.abs(value) > 1000 || !layout.value?.placements) return
-    adjusted.value = layout.value.placements.map((current, i) => {
-      if (i !== index) return current
-      const before = placementBounds(current)
-      const next = {
-        ...current,
-        rotation: field === 'rotation' ? (value as Rotation) : current.rotation
-      }
-      const after = placementBounds(next)
-      return {
-        ...next,
-        x: next.x + (field === 'x' ? value : before.x) - after.x,
-        y: next.y + (field === 'y' ? value : before.y) - after.y
-      }
-    })
   }
 
   onMounted(async () => {
@@ -398,7 +378,7 @@ export const usePanelBuilder = () => {
       panelName.value = record.name
       savedPanelId.value = record.id
       savedRevision.value = record.revision
-      showNotice(t('panel.reopened'))
+      showNotice(t(mixed.value ? 'panel.reopenedPacked' : 'panel.reopened'))
     } catch (cause) {
       report(cause)
     } finally {
@@ -483,7 +463,9 @@ export const usePanelBuilder = () => {
         throw new Error(t('panel.noNewRevision'))
       const next = await pinDesign({ ...latest, quantity: old.record.quantity })
       const updated = designs.value.map((design, i) => (i === index ? next : design))
-      const placements = layout.value.placements.map((placement) => {
+      const placements = mixed.value ? packPanel(updated.map(design => ({ bounds: design.project.board.bounds, quantity: design.record.quantity })),
+        { gap: gap.value, railWidth: railWidth.value, separation: separation.value, frame })
+        .map((placement, i) => ({ ...placement, tabEdges: layout.value!.placements![i]?.tabEdges })) : layout.value.placements.map((placement) => {
         if (placement.source !== index) return placement
         const before = placedBounds(old.project.board.bounds, placement)
         const after = placedBounds(next.project.board.bounds, placement)
@@ -559,7 +541,7 @@ export const usePanelBuilder = () => {
     adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
     fabricationError, engine, frame, padToMinimum, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
     quantity, ready, packaging, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,
-    savedPanels, selected, setPlacement, setQuantity, side, sources, stackupConfirmed, title, workspace,
+    savedPanels, selected, setQuantity, side, sources, stackupConfirmed, title, workspace,
     controlledTabs, optimizeTabs, tabEdges, tabCount, setTabOverride,
     applyRefresh, sourceChanged, latestSource
   }
