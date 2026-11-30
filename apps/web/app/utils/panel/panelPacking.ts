@@ -1,4 +1,4 @@
-import { layoutPanel, VCUT_STRIP_WIDTH, type PanelPlacement, type PanelSettings, type PanelSourceLayout } from './panelLayout.ts'
+import { layoutPanel, placedBounds, VCUT_STRIP_WIDTH, type PanelPlacement, type PanelSettings, type PanelSourceLayout } from './panelLayout.ts'
 
 type Rect = { x: number; y: number; width: number; height: number }
 const EPS = 0.000001
@@ -15,7 +15,7 @@ const scoredSupports = (rect: Rect, rectangles: Rect[]) => [
 /** Bounded MaxRects search. Preserve each board's orientation and copy identity. */
 export const packPanel = (sources: PanelSourceLayout[], settings: Omit<PanelSettings, 'columns'>): PanelPlacement[] => {
   if (sources.some(({ bounds }) => ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0)) throw new Error('Boards need finite, positive dimensions for packing.')
-  layoutPanel(sources, { ...settings, columns: 1 }) // Shared input limits.
+  const column = layoutPanel(sources, { ...settings, columns: 1 }) // Shared input limits.
   const gap = settings.separation === 'vcuts' ? VCUT_STRIP_WIDTH : settings.gap
   const margin = (settings.railWidth ?? 5) + gap
   const items = sources.flatMap((source, index) => Array.from({ length: source.quantity }, () => ({ source: index, width: source.bounds.width + gap, height: source.bounds.height + gap })))
@@ -33,7 +33,16 @@ export const packPanel = (sources: PanelSourceLayout[], settings: Omit<PanelSett
     let width = 0
     for (const item of order) { width += item.width; if (width >= minimum) widths.add(width) }
   }
-  let best: { area: number; longest: number; placements: PanelPlacement[] } | undefined
+  const ranked = (placements: PanelPlacement[]) => {
+    const bounds = placements.map(p => placedBounds(sources[p.source]!.bounds, p))
+    const width = Math.max(...bounds.map(b => b.x + b.width)) + margin
+    const height = Math.max(...bounds.map(b => b.y + b.height)) + margin
+    return { area: width * height, longest: Math.max(width, height), placements }
+  }
+  // MaxRects may stack even in its widest bin. Always evaluate these valid
+  // strip layouts explicitly so the heuristic cannot reject a feasible panel.
+  let best = [ranked(column), ranked(layoutPanel(sources, { ...settings, columns: items.length }))]
+    .sort((a, b) => a.area - b.area || a.longest - b.longest)[0]!
   for (const width of widths) for (const order of orders) {
     let free: Rect[] = [{ x: 0, y: 0, width, height }]
     const rectangles: Rect[] = []
@@ -61,9 +70,8 @@ export const packPanel = (sources: PanelSourceLayout[], settings: Omit<PanelSett
     const w = Math.max(...boards.map(rect => rect.x + rect.width)) + 2 * margin
     const h = Math.max(...boards.map(rect => rect.y + rect.height)) + 2 * margin
     const area = w * h, longest = Math.max(w, h)
-    if (best && (area > best.area + EPS || Math.abs(area - best.area) < EPS && longest >= best.longest - EPS)) continue
+    if (area > best.area + EPS || Math.abs(area - best.area) < EPS && longest >= best.longest - EPS) continue
     best = { area, longest, placements: items.map(item => ({ source: item.source, x: boards[item.index]!.x + margin - sources[item.source]!.bounds.x, y: boards[item.index]!.y + margin - sources[item.source]!.bounds.y, rotation: 0 })) }
   }
-  if (!best) throw new Error('Could not pack these boards with the selected separation method.')
   return best.placements
 }

@@ -36,3 +36,14 @@ test('rejects invalid dimensions and copy counts before searching', () => {
   assert.throws(() => packPanel([{ ...sources[0]!, quantity: 37 }], { gap: 2 }), /36/)
   assert.throws(() => packPanel([], { gap: 2 }), /36/)
 })
+
+test('automatic V-cut packing always considers safe row and column fallbacks', () => {
+  const designs = [[30, 45], [25, 25], [11, 91], [31, 6], [27, 12], [64, 36], [32, 86]]
+    .map(([width, height]) => ({ bounds: { x: 0, y: 0, width: width!, height: height! }, quantity: 1 }))
+  const result = packPanel(designs, { gap: 2, railWidth: 5, separation: 'vcuts' })
+  assert.equal(result.length, 7)
+  const boxes = result.map(p => placedBounds(designs[p.source]!.bounds, p))
+  const width = Math.max(...boxes.map(b => b.x + b.width)) + 7
+  const height = Math.max(...boxes.map(b => b.y + b.height)) + 7
+  assert.ok(width * height <= 246 * 105)
+})

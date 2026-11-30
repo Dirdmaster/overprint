@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { loadPyodide } from 'pyodide'
 import { assertPanelSize, layoutPanel, placedBounds } from '../../app/utils/panel/panelLayout.ts'
+import { packPanel } from '../../app/utils/panel/panelPacking.ts'
 
 test('browser CAM preserves fabrication geometry and rejects unsafe inputs', { timeout: 30_000 }, async () => {
   const vendor = new URL('../../vendor/panel-cam/', import.meta.url)
@@ -18,6 +19,16 @@ test('browser CAM preserves fabrication geometry and rejects unsafe inputs', { t
   python.runPython(program)
   python.globals.set('fixture_data', board)
   assert.equal(python.runPython(checks), true)
+  const sources = [[30, 45], [25, 25], [11, 91], [31, 6], [27, 12], [64, 36], [32, 86]]
+    .map(([width, height]) => ({ name: 'Fallback fixture', bounds: { x: 0, y: 0, width: width!, height: height! }, quantity: 1,
+      outline: [[[0, 0], [width!, 0], [width!, height!], [0, height!], [0, 0]]] }))
+  const placements = packPanel(sources, { gap: 2, railWidth: 5, separation: 'vcuts' })
+  python.globals.set('packing_job', JSON.stringify({ sources, placements, gap: 2, rail: 5, copperLayers: 2, separation: 'vcuts', fiducialSide: 'none' }))
+  assert.equal(python.runPython(`
+packing_preview = build_panel_preview(json.loads(packing_job))
+packing_boards = [Polygon(paths[0], paths[1:]) for paths in packing_preview["boardOutlines"]]
+all(not LineString(line).intersects(board.buffer(-ARC_ERROR)) for line in packing_preview["scores"] for board in packing_boards)
+`), true)
 })
 
 test('panel color size is checked before starting the fabrication worker', () => {
