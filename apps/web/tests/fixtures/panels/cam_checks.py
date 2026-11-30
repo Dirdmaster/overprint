@@ -163,11 +163,11 @@ class PanelCamChecks(unittest.TestCase):
         self.assertTrue(any("Gerber clear extends" in warning for warning in result["warnings"]))
         self.assertIn(PROFILE, result["files"])
 
-    def test_nonconforming_native_scores_are_preserved_with_a_warning(self):
+    def test_nonconforming_native_scores_are_omitted_with_a_warning(self):
         provided = [[[-5, -5], [35, 50]]]
-        with self.assertWarnsRegex(PanelManufacturingWarning, "do not span"):
+        with self.assertWarnsRegex(PanelManufacturingWarning, "does not span"):
             scores = score_lines([], (-10, -10, 40, 60), provided=provided)
-        self.assertEqual([list(line.coords) for line in scores], [[tuple(point) for point in line] for line in provided])
+        self.assertEqual(scores, [])
 
     def test_breakaway_tabs_use_five_clear_holes_each(self):
         source = ({}, {}, box(0, 0, 20, 20), [])
@@ -432,13 +432,43 @@ class PanelCamChecks(unittest.TestCase):
         self.assertEqual(len(scores), 5)
         self.assertEqual([line.coords[0][0] for line in scores[:3]], [0, 25, 50])
 
-    def test_full_length_score_warns_about_a_board_in_its_path(self):
+    def test_full_length_score_is_omitted_when_a_board_is_in_its_path(self):
         source = ({}, {}, box(0, 0, 25, 44), [])
         first = Placement(source, {"name": "First", "x": 0, "y": 0, "rotation": 0})
         second = Placement(source, {"name": "Obstructing", "x": -10, "y": 50, "rotation": 0})
         _, bites = make_profile([first], 2.5, 8, {"edges": ["left", "right"], "count": 1})
-        with self.assertWarnsRegex(PanelManufacturingWarning, "crosses Obstructing"):
-            score_lines([first, second], (-20, -10, 40, 100), bites)
+        with self.assertWarnsRegex(PanelManufacturingWarning, "crossing"):
+            scores = score_lines([first, second], (-20, -10, 40, 100), bites)
+        self.assertTrue(all(not line.intersects(board.shape.buffer(-ARC_ERROR))
+                            for line in scores for board in [first, second]))
+
+    def test_mixed_vcuts_route_blocked_edges_without_scoring_or_drilling_boards(self):
+        shapes = [box(7, 7, 63, 107), box(65, 7, 90, 51),
+                  box(92, 7, 117, 51), box(65, 53, 90, 97)]
+        job = {"sources": [{"name": "Synthetic", "outline": rings(shape)} for shape in shapes],
+               "placements": [{"source": i, "x": 0, "y": 0, "rotation": 0} for i in range(4)],
+               "gap": 2, "rail": 5, "copperLayers": 2, "separation": "vcuts", "fiducialSide": "none"}
+        result = build_panel_preview(job)
+        self.assertEqual(result["bites"], [])
+        self.assertTrue(result["scores"])
+        self.assertTrue(all(not LineString(line).intersects(shape.buffer(-ARC_ERROR))
+                            for line in result["scores"] for shape in shapes))
+        outline = Polygon(result["outline"][0], result["outline"][1:])
+        self.assertTrue(outline.is_valid)
+        self.assertTrue(all(outline.buffer(ARC_ERROR).covers(shape) for shape in shapes))
+        self.assertFalse(outline.intersects(box(66, 51.1, 89, 52.9)))
+        self.assertFalse(outline.intersects(box(66, 97.1, 89, 98.9)))
+        placements = [Placement(({}, {}, shape, []), {"name": "PCB", "x": 0, "y": 0, "rotation": 0}) for shape in shapes]
+        check_routing_access(outline, placements, "vcuts", .8)
+        with patch.dict(globals(), {"load_job_sources": lambda _: [({}, {}, shape, []) for shape in shapes]}):
+            exported = build_panel({**job, "snapshot": result})
+        self.assertEqual(exported["outline"], result["outline"])
+        self.assertEqual(exported["scores"], result["scores"])
+        for filename in [PROFILE, "fabrication/V_Cuts.gbr"]:
+            gerber = read_gerber(filename, exported["files"][filename])
+            for obj in gerber.objects:
+                line = LineString([(obj.p1[0], -obj.p1[1]), (obj.p2[0], -obj.p2[1])])
+                self.assertTrue(all(not line.intersects(shape.buffer(-ARC_ERROR)) for shape in shapes))
 
     def test_score_clearance_warns_about_copper_near_a_board_edge(self):
         copper = ClearanceLayer([Flash(.3, -22, CircleAperture(.2, unit=MM), unit=MM)])

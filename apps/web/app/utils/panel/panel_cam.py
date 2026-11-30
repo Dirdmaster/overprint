@@ -782,10 +782,14 @@ def score_lines(placements, bounds, bites=None, provided=None):
             elif abs(y0 - y1) < ARC_ERROR and abs(x0 - left) < ARC_ERROR and abs(x1 - right) < ARC_ERROR:
                 axis, value = 1, round(y0, 6)
             else:
-                warnings.warn("KiKit scores do not span the whole panel as straight horizontal or vertical lines.", PanelManufacturingWarning)
-                lines[(2, len(lines))] = line
+                warnings.warn("Omitted a KiKit score that does not span the whole panel as a straight horizontal or vertical line.", PanelManufacturingWarning)
                 continue
             lines[(axis, value)] = line
+    for key, line in list(lines.items()):
+        obstructing = next((board for board in placements if line.intersects(board.shape.buffer(-ARC_ERROR))), None)
+        if obstructing is not None:
+            warnings.warn(f"Omitted a full-length V-cut crossing {obstructing.name}; this boundary needs routing.", PanelManufacturingWarning)
+            del lines[key]
     for axis in (0, 1):
         positions = sorted(value for side, value in lines if side == axis)
         if any(b - a < 2 - ARC_ERROR for a, b in pairwise(positions)):
@@ -794,8 +798,6 @@ def score_lines(placements, bounds, bites=None, provided=None):
             warnings.warn("Use at most 25 V-cut lines per direction.", PanelManufacturingWarning)
     for line in lines.values():
         for board in placements:
-            if line.intersects(board.shape.buffer(-ARC_ERROR)):
-                warnings.warn(f"A full-length V-cut crosses {board.name}.", PanelManufacturingWarning)
             local = affinity.scale(
                 affinity.rotate(affinity.translate(line, -board.x, -board.y), -board.angle, origin=(0, 0)),
                 yfact=-1, origin=(0, 0))
@@ -803,6 +805,43 @@ def score_lines(placements, bounds, bites=None, provided=None):
             if any(layer.hits(clearance) for layer in board.source[3]):
                 warnings.warn(f"A V-cut needs 0.4 mm copper and drill clearance on {board.name}.", PanelManufacturingWarning)
     return [lines[key] for key in sorted(lines)]
+
+
+def route_unscored_edges(outline, placements, scores, radius):
+    """Mill boundaries blocked from full-length scoring, outside source material.
+
+    Slots extend into sacrificial strips so round cutter ends clear the full
+    edge. The other scored edges keep each PCB attached without mouse bites.
+    """
+    scored = set()
+    for line in scores:
+        (x0, y0), (x1, y1) = list(line.coords)
+        scored.add((0, round(x0, 6)) if abs(x0 - x1) < ARC_ERROR else (1, round(y0, 6)))
+    slots = []
+    boards = unary_union([board.shape for board in placements])
+    extension = radius + .1
+    for board in placements:
+        x0, y0, x1, y1 = board.shape.bounds
+        edges = [
+            ((0, round(x0, 6)), (x0 - 2, y0 - extension, x0, y1 + extension)),
+            ((0, round(x1, 6)), (x1, y0 - extension, x1 + 2, y1 + extension)),
+            ((1, round(y0, 6)), (x0 - extension, y0 - 2, x1 + extension, y0)),
+            ((1, round(y1, 6)), (x0 - extension, y1, x1 + extension, y1 + 2)),
+        ]
+        for key, bounds in edges:
+            if key in scored:
+                continue
+            slot = set_precision(box(*bounds).buffer(-radius).buffer(radius, quad_segs=32), RESOLUTION)
+            if slot.intersection(boards).area > ARC_ERROR ** 2:
+                raise ValueError("A routed boundary needs 2 mm of sacrificial space. Repack this mixed panel.")
+            slots.append(slot)
+    if not slots:
+        return outline
+    routed = outline.difference(unary_union(slots), grid_size=RESOLUTION)
+    if routed.geom_type != "Polygon" or not routed.is_valid or not all(routed.buffer(ARC_ERROR).covers(board.shape) for board in placements):
+        raise ValueError("These mixed V-cuts cannot retain every PCB. Repack the panel or use routed separation.")
+    warnings.warn("Mixed-size edges that cannot be scored across the panel use routed slots. No V-cut crosses a source PCB.", PanelManufacturingWarning)
+    return routed
 
 
 def fiducial_positions(outline, bites, side, rail=5, scores=(), inner_bounds=None, frame="frame", mask_openings=()):
@@ -942,6 +981,7 @@ def panel_geometry(job, sources):
     routing_radius = max(.5, job.get("routingRadius", 0))
     if separation == "vcuts":
         outline, routing_radius = preferred_vcut_routing(outline, placements)
+        outline = route_unscored_edges(outline, placements, scores, routing_radius)
         corner_routing_diameter = 2 * routing_radius
     if scores:
         bites = []
