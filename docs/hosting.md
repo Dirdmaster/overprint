@@ -122,8 +122,10 @@ The installed Nitro 2.13.4 native Bun and Pages adapters buffer incoming bodies.
 
 References: [Pages configuration](https://developers.cloudflare.com/pages/functions/wrangler-configuration/), [Nitro Cloudflare deployment](https://nitro.build/deploy/providers/cloudflare), [FixedLengthStream](https://developers.cloudflare.com/workers/runtime-apis/streams/transformstream/#fixedlengthstream).
 
-## Native PCB manufacturing import
+## Browser PCB manufacturing export
 
-Standalone Overprint can generate fabrication automatically from raw KiCad and Backplane PCBs. Install compatible KiCad and optionally set `NUXT_KICAD_CLI` to its `kicad-cli` executable. On macOS, discovery prefers the installed Backplane hub shim, then standard KiCad; other platforms use PATH. Backplane-format boards require compatible Backplane KiCad.
+Raw PCB import and export use the browser on both Cloudflare Pages and standalone hosts. Serve `/kicad-wasm/` assets prepared by the normal build. Pages `_headers`, standalone route rules and development Vite headers set `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` so the plotter can use WebAssembly threads in a secure context. No plotting runs until Download or Send. Existing plugin fabrication is reused.
+
+The legacy optional native API remains available for development diagnostics. Install compatible KiCad and optionally set `NUXT_KICAD_CLI` to its `kicad-cli` executable. On macOS, discovery prefers the installed Backplane hub shim, then standard KiCad; other platforms use PATH. Backplane-format boards require compatible Backplane KiCad.
 
 `/api/kicad` GET probes capability; POST accepts a raw PCB only on the existing local peer/origin boundary, including an explicitly configured `NUXT_KIKIT_TRUSTED_ORIGIN` private HTTPS proxy. Do not expose native jobs through a public reverse proxy. Requests are capped at 25 MB, output at 15 MB, concurrency at two jobs and total request time at 60 seconds. Temporary input/output is removed after success, failure or cancellation. Proxy/request-body logging must remain disabled for PCB requests. Cloudflare Pages rejects these endpoints before reading request bodies.

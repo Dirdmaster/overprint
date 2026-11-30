@@ -13,8 +13,9 @@ export const number = (node: SExpr, index = 1, fallback?: number): number => {
   return n
 }
 export const flag = (node: SExpr, name: string): boolean => node.includes(name) || atom(child(node, name)) === 'yes'
-export const parseSExpr = (text: string): SExpr => {
+export const parseSExpr = (text: string, onNode?: (node: SExpr, start: number, end: number) => void): SExpr => {
   const root: SExpr = [], stack = [root]
+  const starts: number[] = []
   let tokens = 0
   for (let i = 0; i < text.length;) {
     const c = text[i]!
@@ -23,10 +24,13 @@ export const parseSExpr = (text: string): SExpr => {
     if (c === '(') {
       if (stack.length >= 100) throw new Error('KiCad PCB nesting exceeds the limit.')
       const list: SExpr = []
-      stack.at(-1)!.push(list); stack.push(list); i++
+      stack.at(-1)!.push(list); stack.push(list); starts.push(i); i++
     } else if (c === ')') {
       if (stack.length === 1) throw new Error('Invalid KiCad PCB: unexpected closing parenthesis.')
-      stack.pop(); i++
+      const node = stack.pop()!
+      const start = starts.pop()!
+      onNode?.(node, start, i + 1)
+      i++
     } else if (c === '"') {
       let value = '', closed = false
       for (i++; i < text.length; i++) {

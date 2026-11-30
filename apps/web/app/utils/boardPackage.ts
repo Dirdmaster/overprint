@@ -1,6 +1,7 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { encodeGlb, validateBoardModels, type BoardModels, MAX_MODEL_BYTES } from './boardModels'
 import { validateFabrication, type Fabrication } from './fabrication'
+import type { PcbSource } from './pcbSource'
 
 export type Polygon = { outer: number[][]; holes: number[][][] }
 export type BoardPackage = {
@@ -9,6 +10,8 @@ export type BoardPackage = {
   syncSource?: { url: string; boardId: string }
   name: string
   fabrication?: Fabrication
+  copperLayers?: number
+  pcbSource?: PcbSource
   models?: BoardModels
   bounds: { x: number; y: number; width: number; height: number }
   outline: string

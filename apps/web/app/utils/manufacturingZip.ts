@@ -1,6 +1,7 @@
 import { svgImageUrl } from './svgImage'
 import { zipSync, strToU8, strFromU8 } from 'fflate'
 import ClipperLib from 'clipper-lib'
+import { ensureFabrication } from './ensureFabrication'
 import { artworkRows } from './artwork'
 import type { Composition } from './project'
 import type { Fabrication } from './fabrication'
@@ -129,7 +130,9 @@ export const placedPath = (path: string, { x, y, rotation }: Pick<InkPlacement, 
 
 type PanelInk = { placements: InkPlacement[]; biteHoles: string; warnings?: string[] }
 
-export const makeManufacturingZip = async (project: Composition, panelInk?: PanelInk) => {
+export const makeManufacturingZip = async (project: Composition, panelInk?: PanelInk, signal?: AbortSignal) => {
+  signal?.throwIfAborted()
+  if (!panelInk) project = await ensureFabrication(project, signal)
   const fabrication = panelInk ? validateFabrication(project.board.fabrication) : prepareFabrication(project)
   const files: Record<string, Uint8Array> = Object.fromEntries(Object.entries(fabrication.files).map(([name, text]) => [name.slice(12), strToU8(text)]))
   if (panelInk?.warnings?.length) files['PANEL_WARNINGS.txt'] = strToU8('Panel review findings (advisory)\n\n' + panelInk.warnings.map(warning => '- ' + warning).join('\n') + '\n')

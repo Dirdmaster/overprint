@@ -41,3 +41,7 @@ Reka UI 2.11.0 provides accessible combobox and popover behavior under MIT. Its 
 ## Browser panel fabrication
 
 The panel CAM runtime uses [Pyodide 0.29.3](https://github.com/pyodide/pyodide/tree/0.29.3) under MPL-2.0, Gerbonara under Apache-2.0, and the Pyodide builds of NumPy and Shapely, including GEOS. The [package provenance](apps/web/vendor/panel-cam/README.md) records the upstream sources. Pyodide, Gerbonara, GEOS, and the KiCad stroke font license texts ship alongside the wheels.
+
+## Browser KiCad manufacturing plotter
+
+The separately executed KiCad WebAssembly worker uses PCBJam's KiCad port under GPL-3.0-or-later. Original executable and loader revisions, hashes, corresponding-source links, build instructions and Overprint's loader modifications are recorded in [plotter provenance](apps/web/vendor/kicad-wasm/README.md). Full GPL and path-browserify MIT license notices accompany the served assets.

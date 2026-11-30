@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 // includes a chamfer that creates an unreachable pocket in a zero-gap sheet.
 export const straightCoupon = () => {
   const project = JSON.parse(readFileSync(new URL('coupon-a.overprint', import.meta.url), 'utf8'))
+  project.board.outline = 'M10,20 L35,20 L35,51 L10,51 Z'
   project.board.fabrication.files['fabrication/Edge_Cuts.gbr'] = [
     '%FSLAX46Y46*%', '%MOMM*%', '%TF.FileFunction,Profile,NP*%',
     '%ADD10C,0.05*%', 'G01*', 'D10*',

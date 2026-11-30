@@ -1090,8 +1090,28 @@ def snapshot_geometry(job, sources):
     return placements, outline, bites, scores, diameter
 
 
+def source_outline(paths):
+    rings = [Polygon(ring) for ring in paths]
+    if not rings or any(ring.is_empty or not ring.is_valid or ring.area <= 0 for ring in rings):
+        raise ValueError("Invalid source PCB outline.")
+    boundaries = [ring.exterior for ring in rings]
+    if any(a.intersects(b) for i, a in enumerate(boundaries) for b in boundaries[i + 1:]):
+        raise ValueError("Invalid source PCB outline.")
+    # KiCad can list internal cutouts before the outside contour.
+    polygon = build_area(MultiLineString(boundaries))
+    if polygon.geom_type != "Polygon" or not polygon.is_valid or polygon.area <= 0:
+        raise ValueError("Invalid source PCB outline.")
+    return polygon
+
+
 def _build_panel_preview(job, sources=None):
-    sources = load_job_sources(job) if sources is None else sources
+    if sources is None:
+        if all(source.get("outline") for source in job["sources"]):
+            sources = []
+            for source in job["sources"]:
+                sources.append(({}, {}, source_outline(source["outline"]), []))
+        else:
+            sources = load_job_sources(job)
     placements, outline, bites, scores, diameter = panel_geometry(job, sources)
     side = job.get("fiducialSide", "none")
     x0, y0, x1, y1 = unary_union([p.shape for p in placements]).bounds

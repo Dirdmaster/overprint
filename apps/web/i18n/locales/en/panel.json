@@ -94,7 +94,7 @@
     "reopened": "Panel reopened from its pinned project revisions.",
     "saved": "Panel saved in this browser.",
     "revisionApplied": "New revision applied. Save the panel to keep this change.",
-    "needsFabrication": "{name} is missing Gerbers and drill files. Re-import the PCB in local Overprint with a compatible KiCad CLI to generate them automatically, or update the PCB using an Overprint KiCad plugin export. Then save the project.",
+    "needsFabrication": "{name} needs manufacturing files. Select its original PCB below to generate Gerbers and drills in your browser while keeping the saved artwork.",
     "needsLayers": "{name} needs two or four copper layers for color export.",
     "layersMismatch": "All designs must have the same number of copper layers.",
     "invalidRows": "Choose a whole number of rows.",

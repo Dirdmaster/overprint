@@ -10,6 +10,8 @@ import {
 definePageMeta({ layout: false })
 
 const {
+  missingPcbSources,
+  attachPcbSource,
   adjusted,
   addProject,
   available,
@@ -531,6 +533,11 @@ const showJlcExport = () => {
           :mixed="mixed"
           @apply="applyRefresh"
           @cancel="pending = undefined"
+        />
+        <PanelPcbSourceRepair
+          :sources="missingPcbSources"
+          :busy="busy"
+          @attach="attachPcbSource"
         />
         <div class="flex flex-1 items-center justify-center rounded-lg bg-canvas p-4 sm:p-6">
           <PanelPreview

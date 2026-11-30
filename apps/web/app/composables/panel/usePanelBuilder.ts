@@ -26,7 +26,9 @@ import {
   type PanelDesign,
   type PanelSummary
 } from '~/utils/panel/panelStore'
-import { listProjects, loadProject, type WorkspaceProjectRecord } from '~/utils/workspaceStore'
+import { listProjects, loadProject, saveProject, type WorkspaceProjectRecord } from '~/utils/workspaceStore'
+import { readBoardFile } from '~/utils/readBoardFile'
+import { attachMatchingPcbSource } from '~/utils/repairPcbSource'
 import { useWorkspaceNotice } from '../project/useWorkspaceNotice'
 
 export const usePanelBuilder = () => {
@@ -118,15 +120,17 @@ export const usePanelBuilder = () => {
     }))
   )
   const quantity = computed(() => sources.value.reduce((total, source) => total + source.quantity, 0))
+  const missingPcbSources = computed(() => designs.value.flatMap((design, index) =>
+    !design.project.board.fabrication && !design.project.board.pcbSource ? [{ index, name: design.record.name }] : []))
   const fabricationError = computed(() => {
     const layers = new Set<number>()
     for (const { record, project } of designs.value) {
       const fabrication = project.board.fabrication
-      if (!fabrication)
-        return t('panel.needsFabrication', { name: record.name })
-      if (![2, 4].includes(fabrication.copperLayers))
+      const copperLayers = fabrication?.copperLayers ?? project.board.pcbSource?.copperLayers ?? project.board.copperLayers
+      if (copperLayers === undefined) continue
+      if (![2, 4].includes(copperLayers))
         return t('panel.needsLayers', { name: record.name })
-      layers.add(fabrication.copperLayers)
+      layers.add(copperLayers)
     }
     return layers.size > 1 ? t('panel.layersMismatch') : ''
   })
@@ -309,11 +313,46 @@ export const usePanelBuilder = () => {
   }
   onMounted(() => window.addEventListener('focus', onFocus))
   let activeBuild: AbortController | undefined
+  let sourceRepair: AbortController | undefined
   onBeforeUnmount(() => {
     activeBuild?.abort()
+    sourceRepair?.abort()
     disposePanelCam()
     window.removeEventListener('focus', onFocus)
   })
+
+  const attachPcbSource = async (index: number, file: File) => {
+    if (busy.value || !designs.value[index]) return
+    const previous = designs.value[index]!
+    const controller = new AbortController()
+    sourceRepair = controller
+    busy.value = true
+    error.value = ''
+    const placements = layout.value?.placements?.map(placement => ({ ...placement }))
+    try {
+      const candidate = await readBoardFile(file, controller.signal)
+      controller.signal.throwIfAborted()
+      const project = attachMatchingPcbSource(previous.project, candidate)
+      const composition = JSON.stringify(project)
+      const latest = await loadProject(previous.record.id)
+      let record = { ...previous.record, composition }
+      controller.signal.throwIfAborted()
+      if (latest && latest.revision === previous.record.revision) {
+        const saved = await saveProject({ ...latest, composition }, latest.revision)
+        record = { ...record, revision: saved.revision }
+      }
+      const updated = await pinDesign(record)
+      controller.signal.throwIfAborted()
+      designs.value = designs.value.map((design, i) => i === index ? updated : design)
+      if (placements) adjusted.value = placements
+      await reloadWorkspace()
+      showNotice('Original PCB attached. Save the panel to keep this source revision. Manufacturing files are generated when you export.')
+    } catch (cause) {
+      if (!controller.signal.aborted) report(cause)
+    } finally {
+      if (sourceRepair === controller) { sourceRepair = undefined; busy.value = false }
+    }
+  }
 
   const buildPreview = async (current: PanelDesign[], placements: PanelPlacement[]) => {
     const controller = new AbortController()
@@ -485,9 +524,9 @@ export const usePanelBuilder = () => {
     const current = preview.value
     return {
       filename: `${title.value.replace(/[^a-z0-9_-]+/gi, '-')}-panel.zip`,
-      prepareZip: async () => {
+      prepareZip: async (signal?: AbortSignal) => {
         packaging.value = true
-        try { return await current.download() }
+        try { return await current.download(signal) }
         finally {
           packaging.value = false
           if (preview.value === current) preview.value = { ...current, warnings: current.getWarnings(), checksComplete: current.hasFabricationChecks() }
@@ -516,6 +555,7 @@ export const usePanelBuilder = () => {
     }
   }
   return {
+    missingPcbSources, attachPcbSource,
     adjusted, addProject, available, bounds, busy, canDownload, checking, columns, designs, displayed, download, exportSource, error,
     fabricationError, engine, frame, padToMinimum, gap, railWidth, separation, routingRadius, fiducialSide, layout, mixed, newPanel, notice, openPanel, panelName, pending, previewError, previewProjects,
     quantity, ready, packaging, refreshConfirmed, removeProject, reviewRefresh, rows, save, savedPanelId,

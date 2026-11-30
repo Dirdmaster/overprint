@@ -4,7 +4,7 @@ import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useComposition } from '../../composables/project/useComposition'
 import { useBoardRefresh } from '../../composables/project/useBoardRefresh'
 import { importBoardFile } from '../../utils/importBoardFile'
-import { attachNativeFabrication } from '../../utils/nativeFabrication'
+import { retainPcbSource } from '../../utils/pcbSource'
 import ImportWorker from '../../workers/kicadImport?worker&inline'
 const r = useBoardRefresh(),
   dialog = ref<HTMLDialogElement>(),
@@ -40,7 +40,7 @@ const read = async (event: Event) => {
   const controller = new AbortController()
   importController = controller
   try {
-    const next = await attachNativeFabrication(
+    const next = await retainPcbSource(
       await importBoardFile(file, controller.signal, () => new ImportWorker()),
       file,
       controller.signal
