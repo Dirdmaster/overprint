@@ -509,7 +509,30 @@ def evaluate_tabs(indices, options, bounds):
     support = [support_quality(box_bounds, contacts) for box_bounds, contacts in zip(bounds, points)]
     deficits = [i for i, (count, excess, _, _, _) in enumerate(support) if count or excess > ARC_ERROR]
     disconnected = [i for i in range(frame) if groups[i] != groups[frame]]
-    frame_deficit = max(0, 2 - sum(frame in options[i].boards for i in indices))
+    # Like Augusta's top/bottom rails, support the array from two opposite
+    # sides with at least two contacts on each. Graph connectivity alone can
+    # leave the entire array hanging from one narrow bridge.
+    x0 = min(b[0] for b in bounds)
+    y0 = min(b[1] for b in bounds)
+    x1 = max(b[2] for b in bounds)
+    y1 = max(b[3] for b in bounds)
+    def frame_edge(option):
+        p = option.points[1]
+        return min(range(4), key=lambda edge: (p.y - y0, x1 - p.x, y1 - p.y, p.x - x0)[edge])
+
+    available = {frame_edge(option) for option in options if option.boards[1] == frame}
+    pairs = [pair for pair in ((0, 2), (1, 3)) if set(pair) <= available]
+    if not pairs:
+        pairs = list(combinations(sorted(available), 2))
+    contacts_per_edge = 1 if max(x1 - x0, y1 - y0) < 2 * TAB_WIDTH else 2
+    frame_edges = [0, 0, 0, 0]
+    for index in indices:
+        option = options[index]
+        if option.boards[1] != frame:
+            continue
+        frame_edges[frame_edge(option)] += 1
+    frame_deficit = min((sum(max(0, contacts_per_edge - frame_edges[edge]) for edge in pair)
+                         for pair in pairs), default=2 * contacts_per_edge)
     rank = (
         len(set(groups)),
         sum(item[0] for item in support),
@@ -532,6 +555,9 @@ def optimized_tabs(placements, shapes, gap, settings):
     for index, option in enumerate(options):
         for board in option.boards:
             by_board[board].append(index)
+    for board, placement in enumerate(placements):
+        if not by_board[board]:
+            raise ValueError(f"{placement.name} cannot reach the frame with safe breakaway tabs.")
     # Explore by total bridge count. Keep a bounded set of the best partial
     # layouts so the search remains practical on the browser fabrication worker.
     frontier = [evaluate_tabs((), options, bounds)]
@@ -542,7 +568,7 @@ def optimized_tabs(placements, shapes, gap, settings):
     def conflicts(first, second):
         return options[first].exposed.distance(options[second].exposed) < minimum_gap
 
-    for _ in range(2 * len(placements) + extra_support):
+    for _ in range(4 * len(placements) + extra_support):
         next_layouts = {}
         for layout in frontier:
             if layout.deficits:
@@ -602,42 +628,22 @@ def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
             raise ValueError("The routed V-cut reliefs split the panel into loose pieces.")
         return profile, []
     frame = outer.difference(inner)
-    frame_id = len(boards)
     shapes = [*boards, frame]
     if settings is not None:
         place_tabs = optimized_tabs if settings.get("mode") == "optimized" else controlled_tabs
         tabs, holes = place_tabs(placements, shapes, gap, settings)
         return checked_substrate(shapes, tabs), holes
-    pairs.extend((board.distance(frame), i, frame_id) for i, board in enumerate(boards))
-    groups = list(range(len(shapes)))
-    tabs, holes = [], []
-    connections = [0] * len(shapes)
-    pairs.sort()
-    for distance, i, j in pairs:
-        if groups[i] == groups[j] or distance > gap * 2 + 4:
-            continue
-        candidate = tab_candidate(i, j, shapes, placements, gap * 2 + 4, tabs)
-        if candidate:
-            tab, bites = candidate
-            tabs.append(tab)
-            holes.extend(bites)
-            connections[i] += 1
-            connections[j] += 1
-            group = groups[j]
-            groups = [groups[i] if value == group else value for value in groups]
-    for distance, i, j in pairs:
-        if distance > gap * 2 + 4 or (connections[i] >= 2 and (j == frame_id or connections[j] >= 2)):
-            continue
-        candidate = tab_candidate(i, j, shapes, placements, gap * 2 + 4, tabs)
-        if candidate:
-            tab, bites = candidate
-            tabs.append(tab)
-            holes.extend(bites)
-            connections[i] += 1
-            connections[j] += 1
-    detached = [p.name for i, p in enumerate(placements) if groups[i] != groups[frame_id] or connections[i] < 2]
-    if detached:
-        raise ValueError(f'{", ".join(detached)} cannot reach the frame with two safe breakaway tabs. Adjust spacing or placement.')
+    # Reproduce Augusta's two tabs per board along both top and bottom when
+    # a row permits it. Mixed/irregular arrangements use the distributed search.
+    same_row = all(abs(board.bounds[1] - y0) < ARC_ERROR and abs(board.bounds[3] - y1) < ARC_ERROR
+                   for board in boards)
+    if same_row:
+        try:
+            tabs, holes = controlled_tabs(placements, shapes, gap, {"edges": ["top", "bottom"], "count": 2})
+            return checked_substrate(shapes, tabs), holes
+        except ValueError:
+            pass  # A source cutout or copper keepout may require another edge.
+    tabs, holes = optimized_tabs(placements, shapes, gap, {"edges": list(TAB_EDGES), "mode": "optimized"})
     return checked_substrate(shapes, tabs), holes
 
 

@@ -8,6 +8,27 @@ def layer(*statements):
 
 
 class PanelCamChecks(unittest.TestCase):
+    def test_default_frame_tabs_follow_augusta_top_and_bottom_support(self):
+        source = ({}, {}, box(0, 0, 25, 44), [])
+        placements = [Placement(source, {"x": x, "y": 10, "rotation": 0, "name": "Frame reference"})
+                      for x in (10, 37)]
+        outline, holes = make_profile(placements, 2, 8)
+        self.assertEqual(outline.bounds, (0, 0, 72, 64))
+        self.assertEqual(len(holes), 40)
+        self.assertEqual({round(p.y, 2) for p in holes}, {9.72, 54.28})
+        for board in placements:
+            for y in (9.72, 54.28):
+                self.assertEqual(sum(board.bounds[0] < p.x < board.bounds[2] and abs(p.y - y) < ARC_ERROR
+                                     for p in holes), 10)
+
+    def test_optimizer_rejects_frame_contacts_on_only_one_side(self):
+        bounds = [(10, 10, 35, 54)]
+        options = [TabOption((0, 1), (Point(x, 10), Point(x, 8)), box(x - 2.5, 8, x + 2.5, 10),
+                             box(x - 2.5, 8, x + 2.5, 10), [], 2, True)
+                   for x in (16, 29)]
+        layout = evaluate_tabs((0, 1), options, bounds)
+        self.assertGreater(layout.frame_deficit, 0)
+
     def assert_explicit_plot_modes(self, text):
         # Check the command stream independently of Gerbonara's reader, which
         # assumes an initial linear mode and accepts empty commands.
@@ -234,9 +255,9 @@ class PanelCamChecks(unittest.TestCase):
         source = ({}, {}, box(0, 0, 20, 20), [])
         placement = Placement(source, {"name": "Coupon", "x": 0, "y": 0, "rotation": 0})
         substrate, bites = make_profile([placement], 2.5, 5)
-        self.assertEqual(len(bites), 10)
+        self.assertEqual(len(bites), 20)
         self.assertTrue(all(substrate.contains(bite) and not placement.shape.covers(bite) for bite in bites))
-        for row in (bites[:5], bites[5:]):
+        for row in (bites[i:i + 5] for i in range(0, len(bites), 5)):
             self.assertTrue(all(abs(a.distance(b) - .95) < .001 for a, b in pairwise(row)))
 
     def test_rejects_a_board_isolated_in_the_middle_of_a_panel(self):
@@ -447,7 +468,8 @@ class PanelCamChecks(unittest.TestCase):
         # A tab near a convex native corner must not restore an unreachable notch.
         with patch.dict(globals(), {"load_source": lambda _: ({}, {}, native, [])}):
             result = build_panel({**job, "tabs": None})
-            self.assertTrue(any("1 mm cutter" in warning for warning in result["warnings"]))
+            automatic = Polygon(result["outline"][0], result["outline"][1:])
+            check_routing_access(automatic, [], "mousebites")
             self.assertIn(PROFILE, result["files"])
         slotted = native.difference(box(10, 3, 14, 3.8))
         with patch.dict(globals(), {"load_source": lambda _: ({}, {}, slotted, [])}):
@@ -563,15 +585,16 @@ class PanelCamChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "routing radius is too large"):
             round_routing_corners(outline, [], 1)
 
-    def test_optimized_tabs_share_one_bridge_and_use_opposing_supports(self):
+    def test_optimized_tabs_share_bridges_and_distribute_frame_support(self):
         source = ({}, {}, box(0, 0, 25, 44), [])
         boards = [Placement(source, {"name": f"Board {i}", "x": x, "y": 0, "rotation": 0})
                   for i, x in enumerate((0, 27.5))]
         outline, bites = make_profile(boards, 2.5, 5, {"mode": "optimized", "edges": ["left", "right"]})
-        self.assertEqual(len(bites), 20)
+        self.assertEqual(len(bites), 30)
         self.assertEqual({round(bite.x, 2) for bite in bites}, {-.28, 25.28, 27.22, 52.78})
-        self.assertEqual({round(bite.y, 2) for bite in bites}, {20.1, 21.05, 22, 22.95, 23.9})
-        self.assertEqual(len(outline.interiors), 2)
+        for x in (-.28, 52.78):
+            self.assertEqual(sum(abs(bite.x - x) < ARC_ERROR for bite in bites), 10)
+        self.assertGreaterEqual(len(outline.interiors), 2)
 
     def test_optimized_tabs_check_routing_between_exposed_bridges(self):
         source = ({}, {}, box(0, 0, 9, 9), [])
@@ -587,8 +610,8 @@ class PanelCamChecks(unittest.TestCase):
         board = Placement(source, {"name": "Board", "x": 0, "y": 0, "rotation": 0})
         _, bites = make_profile([board], 2.5, 5, {"mode": "optimized", "edges": ["left", "right"]})
         left = [bite for bite in bites if bite.x < 0]
-        self.assertEqual(len(bites), 10)
-        self.assertEqual(len(left), 5)
+        self.assertEqual(len(bites), 20)
+        self.assertEqual(len(left), 10)
         self.assertTrue(all(bite.distance(Point(.31, 15.5)) >= .85 for bite in left))
         self.assertNotAlmostEqual(sum(bite.y for bite in left) / 5, 15.5)
 

@@ -78,7 +78,11 @@ def build(job):
         if separation == "vcuts":
             cuts = list(panel.buildFullTabs(fromMm(0), patchCorners=False))
         else:
-            panel.buildTabAnnotationsFixed(int(count), int(count), fromMm(5), fromMm(5), fromMm(gap), ghosts)
+            # Augusta's proven single-row preset supports each board with two
+            # tabs at the top and bottom, without redundant side connections.
+            same_row = all(abs(board.bounds[1] - boards[0].bounds[1]) < 1 and
+                           abs(board.bounds[3] - boards[0].bounds[3]) < 1 for board in boards)
+            panel.buildTabAnnotationsFixed(0 if same_row and frame == "frame" else int(count), int(count), fromMm(5), fromMm(5), fromMm(gap), ghosts)
             cuts = list(panel.buildTabsFromAnnotations(fromMm(radius)))
         frame_cuts = []
         minimum = fromMm(70) if separation == "vcuts" and job.get("padToMinimum") is True else 0
@@ -103,7 +107,9 @@ def build(job):
         else:
             # KiKit's positive left offset points into the source PCB; negative
             # offset puts the hole centers into the sacrificial tab instead.
-            panel.makeMouseBites([*cuts, *frame_cuts], fromMm(.6), fromMm(.95), fromMm(-.28), fromMm(0))
+            # Augusta uses framing.cuts=none: keep the perimeter rail intact.
+            # makeFrame's corner cuts would perforate the rails themselves.
+            panel.makeMouseBites(cuts, fromMm(.6), fromMm(.95), fromMm(-.28), fromMm(0))
         notices = ["KiKit: " + message for _, message in panel.errors]
         shape = affinity.scale(panel.boardSubstrate.substrates, 1e-6, 1e-6, origin=(0, 0))
         if shape.geom_type != "Polygon" or not shape.is_valid:

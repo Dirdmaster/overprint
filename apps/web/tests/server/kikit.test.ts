@@ -29,6 +29,13 @@ test('installed KiKit generates compact panels and scores from saved outlines', 
   }
   assert.equal(Math.max(...result.outline[0]!.map(p => p[0]!)), 52.5)
   assert.equal(Math.max(...result.outline[0]!.map(p => p[1]!)), 44)
+  const framed = await run({ boards: [rectangle(0), rectangle(27)], gap: 2, rail: 8, frame: 'frame' })
+  assert.equal(framed.bites.length, 40)
+  for (const left of [0, 27]) {
+    for (const edge of [-.28, 44.28]) {
+      assert.equal(framed.bites.filter(([x, y]) => x! > left && x! < left + 25 && Math.abs(y! - edge) < .002).length, 10)
+    }
+  }
   const scored = await run({ boards: [rectangle(0), rectangle(25)], gap: 2.5, frame: 'none', separation: 'vcuts' })
   assert.deepEqual(scored.scores, [[[25, 0], [25, 44]]])
   assert.deepEqual(scored.bites, [])
