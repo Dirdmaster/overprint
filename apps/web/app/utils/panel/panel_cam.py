@@ -494,7 +494,29 @@ class TabLayout:
     frame_deficit: int
 
 
-def evaluate_tabs(indices, options, bounds):
+def frame_support_options(options, bounds):
+    frame = len(bounds)
+    # Like Augusta's top/bottom rails, support the array from two opposite
+    # sides with at least two contacts on each. Graph connectivity alone can
+    # leave the entire array hanging from one narrow bridge.
+    x0 = min(b[0] for b in bounds)
+    y0 = min(b[1] for b in bounds)
+    x1 = max(b[2] for b in bounds)
+    y1 = max(b[3] for b in bounds)
+    def frame_edge(option):
+        p = option.points[1]
+        return min(range(4), key=lambda edge: (p.y - y0, x1 - p.x, y1 - p.y, p.x - x0)[edge])
+
+    edges = [frame_edge(option) if option.boards[1] == frame else None for option in options]
+    available = {edge for edge in edges if edge is not None}
+    pairs = [pair for pair in ((0, 2), (1, 3)) if set(pair) <= available]
+    if not pairs:
+        pairs = list(combinations(sorted(available), 2))
+    contacts_per_edge = 1 if max(x1 - x0, y1 - y0) < 2 * TAB_WIDTH else 2
+    return edges, pairs, contacts_per_edge
+
+
+def evaluate_tabs(indices, options, bounds, frame_support=None):
     frame = len(bounds)
     points = [[] for _ in bounds]
     groups = list(range(frame + 1))
@@ -509,28 +531,12 @@ def evaluate_tabs(indices, options, bounds):
     support = [support_quality(box_bounds, contacts) for box_bounds, contacts in zip(bounds, points)]
     deficits = [i for i, (count, excess, _, _, _) in enumerate(support) if count or excess > ARC_ERROR]
     disconnected = [i for i in range(frame) if groups[i] != groups[frame]]
-    # Like Augusta's top/bottom rails, support the array from two opposite
-    # sides with at least two contacts on each. Graph connectivity alone can
-    # leave the entire array hanging from one narrow bridge.
-    x0 = min(b[0] for b in bounds)
-    y0 = min(b[1] for b in bounds)
-    x1 = max(b[2] for b in bounds)
-    y1 = max(b[3] for b in bounds)
-    def frame_edge(option):
-        p = option.points[1]
-        return min(range(4), key=lambda edge: (p.y - y0, x1 - p.x, y1 - p.y, p.x - x0)[edge])
-
-    available = {frame_edge(option) for option in options if option.boards[1] == frame}
-    pairs = [pair for pair in ((0, 2), (1, 3)) if set(pair) <= available]
-    if not pairs:
-        pairs = list(combinations(sorted(available), 2))
-    contacts_per_edge = 1 if max(x1 - x0, y1 - y0) < 2 * TAB_WIDTH else 2
+    edges, pairs, contacts_per_edge = frame_support if frame_support is not None else frame_support_options(options, bounds)
     frame_edges = [0, 0, 0, 0]
     for index in indices:
-        option = options[index]
-        if option.boards[1] != frame:
-            continue
-        frame_edges[frame_edge(option)] += 1
+        edge = edges[index]
+        if edge is not None:
+            frame_edges[edge] += 1
     frame_deficit = min((sum(max(0, contacts_per_edge - frame_edges[edge]) for edge in pair)
                          for pair in pairs), default=2 * contacts_per_edge)
     rank = (
@@ -560,7 +566,10 @@ def optimized_tabs(placements, shapes, gap, settings):
             raise ValueError(f"{placement.name} cannot reach the frame with safe breakaway tabs.")
     # Explore by total bridge count. Keep a bounded set of the best partial
     # layouts so the search remains practical on the browser fabrication worker.
-    frontier = [evaluate_tabs((), options, bounds)]
+    # Frame candidates are invariant throughout this search. Computing their
+    # Shapely coordinates for every partial layout dominated mixed-panel time.
+    frame_support = frame_support_options(options, bounds)
+    frontier = [evaluate_tabs((), options, bounds, frame_support)]
     extra_support = sum(ceil(max(x1 - x0, y1 - y0) / MAX_SUPPORT_SPAN) for x0, y0, x1, y1 in bounds)
     minimum_gap = gap - 2 * ARC_ERROR
 
@@ -586,7 +595,7 @@ def optimized_tabs(placements, shapes, gap, settings):
                     conflicts(min(index, other), max(index, other)) for other in layout.indices
                 ):
                     continue
-                next_layouts[selection] = evaluate_tabs(selection, options, bounds)
+                next_layouts[selection] = evaluate_tabs(selection, options, bounds, frame_support)
         if not next_layouts:
             break
         frontier = sorted(next_layouts.values(), key=lambda entry: entry.rank)[:TAB_SEARCH_WIDTH]
