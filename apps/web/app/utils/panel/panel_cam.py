@@ -1070,11 +1070,15 @@ def _build_panel(job):
             [(3.3, 0), (2.5, 0), (2.5, 1.5), (3.3, 1.5)],
             [(3.8, 0), (3.8, 1.5), (4.8, 1.5), (4.8, 0)],
             [(5.2, 0), (6.2, 0)], [(5.7, 0), (5.7, 1.5)],
+            # JLCPCB also requests a visible CNC mark for routed contours.
+            [(8, 0), (7.2, 0), (7.2, 1.5), (8, 1.5)],
+            [(8.5, 1.5), (8.5, 0), (9.5, 1.5), (9.5, 0)],
+            [(10.8, 0), (10, 0), (10, 1.5), (10.8, 1.5)],
         ]
         for stroke in caption if job.get("engine") != "kikit" or job.get("frame") in ("frame", "railstb") else []:
             layers[PROFILE].objects.extend(
-                Line((left + right) / 2 - 3.1 + x, -(top + .5 + y),
-                     (left + right) / 2 - 3.1 + tx, -(top + .5 + ty), score_tool, unit=MM)
+                Line((left + right) / 2 - 5.4 + x, -(top + .5 + y),
+                     (left + right) / 2 - 5.4 + tx, -(top + .5 + ty), score_tool, unit=MM)
                 for (x, y), (tx, ty) in pairwise(stroke))
     bite_tool = ExcellonTool(BITE_DIAMETER, plated=False, unit=MM)
     role = f'TF.FileFunction,NonPlated,1,{job["copperLayers"]},NPTH'
@@ -1083,7 +1087,7 @@ def _build_panel(job):
 
     files = {name: write_gerber(layer) for name, layer in layers.items()}
     if scores:
-        files[PROFILE] = "G04 V-CUT: score lines; closed contours are CNC routing*\n" + files[PROFILE]
+        files[PROFILE] = "G04 V-CUT: score lines; closed contours are CNC routing*\nG04 CNC: closed contours and corner pockets are routed*\n" + files[PROFILE]
     if corner_routing_diameter is not None:
         files[PROFILE] = f"G04 Corner relief target cutter diameter {corner_routing_diameter:g} mm*\n" + files[PROFILE]
     for index, (role, drill) in enumerate(drills.items()):

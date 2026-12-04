@@ -359,6 +359,14 @@ class PanelCamChecks(unittest.TestCase):
         self.assertIn("fabrication/V_Cuts.gbr", result["files"])
         scores = read_gerber("scores.gbr", result["files"]["fabrication/V_Cuts.gbr"])
         self.assertEqual(len(scores.objects), 4)
+        profile_text = result["files"][PROFILE]
+        self.assertIn("G04 CNC: closed contours and corner pockets are routed*", profile_text)
+        profile = read_gerber(PROFILE, profile_text)
+        # The rail annotation contains both V-CUT (11 strokes) and CNC (9).
+        annotation = [obj for obj in profile.objects if isinstance(obj, Line) and
+                      abs(obj.aperture.diameter - .1) < RESOLUTION and
+                      all(top < -point[1] < top + 2.5 for point in (obj.p1, obj.p2))]
+        self.assertEqual(len(annotation), 20)
         self.assertEqual(result["localOutlines"][0], rings(straight_source[2]))
 
     def test_hybrid_vcuts_preserve_rounded_boards_with_two_mm_sacrificial_strips(self):
