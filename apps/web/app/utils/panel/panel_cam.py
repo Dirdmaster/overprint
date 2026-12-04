@@ -760,7 +760,13 @@ def rings(polygon):
 
 
 def write_gerber(layer):
-    return layer.write_to_bytes(SETTINGS).decode().replace("\nG75\n", "\nG75*\n", 1) + "\n"
+    text = layer.write_to_bytes(SETTINGS).decode()
+    # Gerbonara 1.6.3 assumes linear plotting initially, but Gerber's initial
+    # plot mode is undefined. Its writer also omits G75's terminator and emits
+    # doubled terminators for region plot-mode commands. Normalize only those
+    # command lines, then explicitly establish the writer's initial mode.
+    text = re.sub(r"(?m)^(G(?:0[123]|75))\**$", r"\1*", text)
+    return text.replace("\n%LPD*%\n", "\n%LPD*%\nG01*\n", 1) + "\n"
 
 
 def score_lines(placements, bounds, bites=None, provided=None):

@@ -8,6 +8,67 @@ def layer(*statements):
 
 
 class PanelCamChecks(unittest.TestCase):
+    def assert_explicit_plot_modes(self, text):
+        # Check the command stream independently of Gerbonara's reader, which
+        # assumes an initial linear mode and accepts empty commands.
+        mode, modes, offset = None, [], 0
+        while offset < len(text):
+            if text[offset].isspace():
+                offset += 1
+                continue
+            if text[offset] == "%":
+                end = text.index("%", offset + 1)
+                self.assertTrue(text[offset + 1:end].endswith("*"))
+            else:
+                end = text.index("*", offset)
+                command = text[offset:end]
+                self.assertTrue(command, "Empty Gerber command")
+                if command in ("G01", "G02", "G03"):
+                    mode = command
+                elif command.endswith("D01") and not command.startswith("G04"):
+                    self.assertIsNotNone(mode, "D01 drawing before explicit G01/G02/G03")
+                    modes.append(mode)
+            offset = end + 1
+        return modes
+
+    def test_serialized_gerbers_set_plot_mode_and_terminate_commands(self):
+        cases = [
+            ("line", ["G01*", "X0Y0D02*", "X1000000Y0D01*"], ["G01"]),
+            ("arc", ["G02*", "X0Y0D02*", "X1000000Y1000000I1000000J0D01*"], ["G02"]),
+            ("mixed", ["G01*", "X0Y0D02*", "X1000000Y0D01*", "G02*",
+                       "X2000000Y1000000I1000000J0D01*", "G01*", "X3000000Y1000000D01*"],
+             ["G01", "G02", "G01"]),
+            ("region", ["G36*", "G01*", "X0Y0D02*", "X1000000Y0D01*",
+                        "X1000000Y1000000D01*", "X0Y0D01*", "G37*"], ["G01"] * 3),
+        ]
+        for name, commands, expected in cases:
+            with self.subTest(name=name):
+                original = read_gerber(name + ".gbr", layer("%ADD10C,0.2*%", "D10*", *commands))
+                text = write_gerber(original)
+                self.assertEqual(self.assert_explicit_plot_modes(text), expected)
+                restored = read_gerber(name + "-roundtrip.gbr", text)
+                self.assertEqual(len(restored.objects), len(original.objects))
+                for before, after in zip(original.objects, restored.objects):
+                    self.assertEqual(type(before), type(after))
+                    self.assertEqual(before.polarity_dark, after.polarity_dark)
+                    for first, second in zip(before.bounding_box(unit=MM), after.bounding_box(unit=MM)):
+                        for a, b in zip(first, second):
+                            self.assertAlmostEqual(a, b, places=6)
+
+    def test_every_packaged_panel_layer_has_explicit_plot_state(self):
+        board = json.loads(fixture_data)["board"]
+        for separation in ("mousebites", "vcuts"):
+            with self.subTest(separation=separation):
+                result = build_panel({
+                    "sources": [{"name": "State regression", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
+                    "placements": [{"source": 0, "x": 0, "y": 0, "rotation": 0}],
+                    "gap": 2.5, "rail": 8, "copperLayers": 2, "separation": separation,
+                })
+                for name, text in result["files"].items():
+                    if name.endswith(".gbr"):
+                        with self.subTest(layer=name):
+                            self.assert_explicit_plot_modes(text)
+
     def test_geometry_preview_does_not_transform_or_write_manufacturing_files(self):
         board = json.loads(fixture_data)["board"]
         job = {"sources": [{"name": "Preview coupon", "files": board["fabrication"]["files"], "bounds": board["bounds"]}],
