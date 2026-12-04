@@ -1,4 +1,4 @@
-import { layoutPanel, placedBounds, VCUT_STRIP_WIDTH, type PanelPlacement, type PanelSettings, type PanelSourceLayout } from './panelLayout.ts'
+import { layoutPanel, placedBounds, PANEL_RAIL, VCUT_STRIP_WIDTH, type PanelPlacement, type PanelSettings, type PanelSourceLayout } from './panelLayout.ts'
 
 type Rect = { x: number; y: number; width: number; height: number }
 const EPS = 0.000001
@@ -17,7 +17,7 @@ export const packPanel = (sources: PanelSourceLayout[], settings: Omit<PanelSett
   if (sources.some(({ bounds }) => ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0)) throw new Error('Boards need finite, positive dimensions for packing.')
   const column = layoutPanel(sources, { ...settings, columns: 1 }) // Shared input limits.
   const gap = settings.separation === 'vcuts' ? VCUT_STRIP_WIDTH : settings.gap
-  const margin = (settings.railWidth ?? 5) + gap
+  const margin = (settings.railWidth ?? PANEL_RAIL) + (settings.separation === 'vcuts' ? 0 : gap)
   const items = sources.flatMap((source, index) => Array.from({ length: source.quantity }, () => ({ source: index, width: source.bounds.width + gap, height: source.bounds.height + gap })))
     .map((item, index) => ({ ...item, index }))
   const orders = [

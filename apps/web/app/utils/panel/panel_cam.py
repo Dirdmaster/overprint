@@ -607,7 +607,8 @@ def make_profile(placements, gap, rail, settings=None, separation="mousebites"):
         if distance + ARC_ERROR * 2 < (0 if separation == "vcuts" else gap):
             raise ValueError(f"{placements[i].name} and {placements[j].name} overlap or leave less than {gap:g} mm for routing.")
     x0, y0, x1, y1 = unary_union(boards).bounds
-    inner = box(x0 - gap, y0 - gap, x1 + gap, y1 + gap)
+    frame_clearance = 0 if separation == "vcuts" else gap
+    inner = box(x0 - frame_clearance, y0 - frame_clearance, x1 + frame_clearance, y1 + frame_clearance)
     outer = inner.buffer(rail, join_style="mitre")
     if separation == "vcuts":
         left, top, right, bottom = outer.bounds
@@ -1033,7 +1034,7 @@ def _build_panel(job):
 
     fiducial_side = job.get("fiducialSide", "none")
     x0, y0, x1, y1 = unary_union([board.shape for board in placements]).bounds
-    gap = 2 if separation == "vcuts" else job["gap"]
+    gap = 0 if separation == "vcuts" else job["gap"]
     inner_bounds = (x0 - gap, y0 - gap, x1 + gap, y1 + gap)
     fiducials = add_fiducials(layers, outline, bites, fiducial_side, job["rail"], scores, inner_bounds, job.get("frame", "none") if job.get("engine") == "kikit" else "frame", job.get("snapshot", {}).get("fiducials", {}).get("points"))
     outline_rings = rings(outline)
@@ -1167,7 +1168,7 @@ def _build_panel_preview(job, sources=None):
     placements, outline, bites, scores, diameter = panel_geometry(job, sources)
     side = job.get("fiducialSide", "none")
     x0, y0, x1, y1 = unary_union([p.shape for p in placements]).bounds
-    gap = 2 if job.get("separation") == "vcuts" else job["gap"]
+    gap = 0 if job.get("separation") == "vcuts" else job["gap"]
     points = fiducial_positions(outline, bites, side, job["rail"], scores,
                                (x0 - gap, y0 - gap, x1 + gap, y1 + gap),
                                job.get("frame", "none") if job.get("engine") == "kikit" else "frame")

@@ -8,6 +8,13 @@ def layer(*statements):
 
 
 class PanelCamChecks(unittest.TestCase):
+    def test_vcut_frame_does_not_add_a_routed_gutter_to_its_margin(self):
+        source = ({}, {}, box(0, 0, 100, 80), [])
+        boards = [Placement(source, {"x": x, "y": 8, "rotation": 0, "name": "Compact score"}) for x in (8, 110)]
+        outline, holes = make_profile(boards, 2, 8, separation="vcuts")
+        self.assertEqual(outline.bounds, (0, 0, 218, 96))
+        self.assertEqual(holes, [])
+
     def test_default_frame_tabs_follow_augusta_top_and_bottom_support(self):
         source = ({}, {}, box(0, 0, 25, 44), [])
         placements = [Placement(source, {"x": x, "y": 10, "rotation": 0, "name": "Frame reference"})
@@ -344,7 +351,7 @@ class PanelCamChecks(unittest.TestCase):
         self.assertEqual(len(result["scores"]), 4)
         inner = load_source({"files": board["fabrication"]["files"], "bounds": board["bounds"]})[2].bounds
         self.assertEqual(result["fiducials"]["points"][0], (
-            (left + inner[0] - 2) / 2, (top + inner[1] - 2) / 2,
+            (left + inner[0]) / 2, (top + inner[1]) / 2,
         ))
         for start, end in result["scores"]:
             self.assertTrue((start[1] == top and end[1] == bottom) or

@@ -28,7 +28,6 @@ const {
   error,
   fabricationError,
   engine,
-  padToMinimum,
   gap,
   railWidth,
   separation,
@@ -238,17 +237,6 @@ const showJlcExport = () => {
           </label>
           <p class="text-xs text-muted">{{ $t('panel.fullFrameHint') }}</p>
           <template v-if="engine === 'kikit'">
-            <label
-              v-if="separation === 'vcuts'"
-              class="flex items-start gap-2 text-sm"
-            >
-              <input
-                v-model="padToMinimum"
-                type="checkbox"
-                class="mt-1"
-              />
-              {{ $t('panel.padToMinimum') }}
-            </label>
             <label
               v-if="separation === 'mousebites'"
               class="grid gap-1 text-sm"

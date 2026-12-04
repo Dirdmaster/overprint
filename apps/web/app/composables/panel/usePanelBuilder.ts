@@ -3,6 +3,7 @@ import { buildPanel } from '~/utils/panel/panelExport'
 import { packPanel } from '~/utils/panel/panelPacking'
 import {
   REQUIRED_PANEL_FRAME,
+  PANEL_RAIL,
   type PanelEngine,
   layoutPanel,
   panelBounds,
@@ -69,9 +70,9 @@ export const usePanelBuilder = () => {
   const preferredEngine = ref<PanelEngine>('browser')
   const engine = ref<PanelEngine>('browser')
   const frame = REQUIRED_PANEL_FRAME
-  const padToMinimum = ref(false)
-  const gap = ref(2.5)
-  const railWidth = ref(5)
+  const padToMinimum = computed(() => true)
+  const gap = ref(2)
+  const railWidth = ref(PANEL_RAIL)
   const separation = ref<SeparationMode>('mousebites')
   const routingRadius = ref(0.5)
   const fiducialSide = ref<FiducialSide>('none')
@@ -360,7 +361,6 @@ export const usePanelBuilder = () => {
       rows.value = record.rows
       columns.value = record.columns
       engine.value = record.engine ?? 'browser'
-      padToMinimum.value = record.padToMinimum ?? record.engine === 'kikit'
       gap.value = record.gap
       railWidth.value = record.railWidth ?? 5
       separation.value = record.separation ?? 'mousebites'
@@ -391,9 +391,8 @@ export const usePanelBuilder = () => {
     rows.value = 1
     columns.value = 2
     engine.value = preferredEngine.value
-    padToMinimum.value = false
-    gap.value = 2.5
-    railWidth.value = 5
+    gap.value = 2
+    railWidth.value = PANEL_RAIL
     separation.value = 'mousebites'
     routingRadius.value = 0.5
     fiducialSide.value = 'none'

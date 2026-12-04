@@ -72,7 +72,8 @@ def build(job):
         for board in boards:
             panel.substrates.append(polygonToSubstrate(board))
             panel.appendSubstrate(board)
-        preset = {"framing": {"type": frame, "hspace": fromMm(gap), "vspace": fromMm(gap)}}
+        frame_clearance = 0 if separation == "vcuts" else gap
+        preset = {"framing": {"type": frame, "hspace": fromMm(frame_clearance), "vspace": fromMm(frame_clearance)}}
         ghosts = dummyFramingSubstrate(panel.substrates, preset)
         panel.buildPartitionLineFromBB(ghosts)
         if separation == "vcuts":
@@ -85,9 +86,9 @@ def build(job):
             panel.buildTabAnnotationsFixed(0 if same_row and frame == "frame" else int(count), int(count), fromMm(5), fromMm(5), fromMm(gap), ghosts)
             cuts = list(panel.buildTabsFromAnnotations(fromMm(radius)))
         frame_cuts = []
-        minimum = fromMm(70) if separation == "vcuts" and job.get("padToMinimum") is True else 0
+        minimum = fromMm(70) if separation == "vcuts" and frame != "none" else 0
         if frame == "frame":
-            vertical, horizontal = panel.makeFrame(fromMm(rail), fromMm(rail), fromMm(gap), fromMm(gap), minimum, minimum)
+            vertical, horizontal = panel.makeFrame(fromMm(rail), fromMm(rail), fromMm(frame_clearance), fromMm(frame_clearance), minimum, minimum)
             frame_cuts = [*vertical, *horizontal]
         elif frame == "railstb":
             panel.makeRailsTb(fromMm(rail), minimum)

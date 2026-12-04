@@ -10,7 +10,8 @@ import { assertPanelSize, panelBounds, REQUIRED_PANEL_FRAME, PANEL_RAIL, validPa
 const ringPath = (rings: PanelRings) => rings.map(ring => `M${ring.map(point => point.join(',')).join(' L')} Z`).join(' ')
 
 export const buildPanel = async (name: string, projects: Composition[], placements: PanelPlacement[], options: { engine?: PanelEngine; frame?: PanelFrame; padToMinimum?: boolean; kikitTabCount?: number; gap: number; railWidth?: number; separation?: SeparationMode; routingRadius?: number; fiducialSide?: FiducialSide; signal?: AbortSignal; tabs?: PanelTabs }) => {
-  const { engine = 'browser', padToMinimum = false, kikitTabCount = 2, gap, separation = 'mousebites', railWidth = PANEL_RAIL, routingRadius = 0, fiducialSide = 'none', signal, tabs } = options
+  const { engine = 'browser', kikitTabCount = 2, gap, separation = 'mousebites', railWidth = PANEL_RAIL, routingRadius = 0, fiducialSide = 'none', signal, tabs } = options
+  const padToMinimum = separation === 'vcuts'
   const frame = REQUIRED_PANEL_FRAME
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
   if (separation === 'mousebites' && !validRoutingRadius(routingRadius)) throw new Error('Choose a routing radius between 0 and 1 mm.')
@@ -67,9 +68,7 @@ export const buildPanel = async (name: string, projects: Composition[], placemen
   const project: Composition = {
     version: 1, board, artwork: [], mask: '#101820', side: 'front', silk: false, fabrication: true,
   }
-  const minimumSizeWarning = engine === 'kikit' && separation === 'vcuts' && (right - x < 70 || bottom - y < 70)
-    ? 'JLCPCB requires V-cut panels of at least 70 × 70 mm. Add copies, add minimum-size padding, or use mouse bites.' : ''
-  let warnings = [...(cam.warnings ?? []), ...(minimumSizeWarning ? [minimumSizeWarning] : [])]
+  let warnings = [...(cam.warnings ?? [])]
   let checksComplete = false
   let fabrication: Promise<PanelCamResult> | undefined
   let packageResult: Promise<Blob> | undefined

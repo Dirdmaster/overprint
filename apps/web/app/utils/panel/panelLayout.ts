@@ -5,7 +5,7 @@ export const PANEL_FRAMES = ['none', 'railstb', 'railslr', 'frame'] as const
 export type PanelFrame = (typeof PANEL_FRAMES)[number]
 export const PANEL_ENGINES = ['browser', 'kikit'] as const
 export type PanelEngine = (typeof PANEL_ENGINES)[number]
-export const PANEL_RAIL = 5
+export const PANEL_RAIL = 8
 export const VCUT_STRIP_WIDTH = 2
 export const validRailWidth = (width: number) => Number.isFinite(width) && width >= 5 && width <= 20
 export const MAX_ROUTING_RADIUS = 1
@@ -46,7 +46,7 @@ export const layoutPanel = (sources: PanelSourceLayout[], { columns, gap, railWi
     throw new Error('Use between 1 and 36 total copies.')
   }
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
-  const margin = railWidth + (separation === 'vcuts' ? VCUT_STRIP_WIDTH : gap)
+  const margin = railWidth + (separation === 'vcuts' ? 0 : gap)
   const marginX = frame === 'frame' || frame === 'railslr' ? margin : 0
   const marginY = frame === 'frame' || frame === 'railstb' ? margin : 0
   const placements: PanelPlacement[] = []
@@ -78,18 +78,20 @@ export const placedBounds = (bounds: BoardPackage['bounds'], placement: PanelPla
   }
 }
 
-export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number, railWidth = PANEL_RAIL, separation: SeparationMode = 'mousebites', frame: PanelFrame = 'frame', padToMinimum = true) => {
+export const panelBounds = (sources: PanelSourceLayout[], placements: PanelPlacement[], gap: number, railWidth = PANEL_RAIL, separation: SeparationMode = 'mousebites', frame: PanelFrame = 'frame', _padToMinimum = true) => {
   const rectangles = placements.map(placement => placedBounds(sources[placement.source]!.bounds, placement))
   if (!validRailWidth(railWidth)) throw new Error('Choose a rail width between 5 and 20 mm.')
-  const margin = railWidth + (separation === 'vcuts' ? VCUT_STRIP_WIDTH : gap)
+  const margin = railWidth + (separation === 'vcuts' ? 0 : gap)
   const marginX = frame === 'frame' || frame === 'railslr' ? margin : 0
   const marginY = frame === 'frame' || frame === 'railstb' ? margin : 0
   const x = Math.min(...rectangles.map(rect => rect.x)) - marginX
   const y = Math.min(...rectangles.map(rect => rect.y)) - marginY
   const width = Math.max(...rectangles.map(rect => rect.x + rect.width)) + marginX - x
   const height = Math.max(...rectangles.map(rect => rect.y + rect.height)) + marginY - y
-  const extraX = separation === 'vcuts' && padToMinimum ? Math.max(0, 70 - width) : 0
-  const extraY = separation === 'vcuts' && padToMinimum ? Math.max(0, 70 - height) : 0
+  // Retain the legacy argument for callers restoring older saved panels.
+  // A framed V-cut panel always meets the machine's minimum dimensions.
+  const extraX = separation === 'vcuts' ? Math.max(0, 70 - width) : 0
+  const extraY = separation === 'vcuts' ? Math.max(0, 70 - height) : 0
   return { x: x - extraX / 2, y: y - extraY / 2, width: width + extraX, height: height + extraY }
 }
 

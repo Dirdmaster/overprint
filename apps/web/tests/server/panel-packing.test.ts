@@ -1,12 +1,24 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { layoutPanel, placedBounds } from '../../app/utils/panel/panelLayout.ts'
+import { layoutPanel, placedBounds, panelBounds } from '../../app/utils/panel/panelLayout.ts'
 import { packPanel } from '../../app/utils/panel/panelPacking.ts'
 
 const sources = [
   { bounds: { x: 72, y: 50, width: 56, height: 100 }, quantity: 1 },
   { bounds: { x: 10, y: 20, width: 25, height: 44 }, quantity: 3 },
 ]
+test('V-cut frames add only their rail width and always retain the JLC minimum', () => {
+  const large = [{ bounds: { x: 0, y: 0, width: 100, height: 80 }, quantity: 2 }]
+  const settings = { columns: 2, gap: 2, railWidth: 8, separation: 'vcuts' as const }
+  const placed = layoutPanel(large, settings)
+  assert.equal(placed[0]!.x, 8)
+  assert.equal(placed[0]!.y, 8)
+  assert.deepEqual(panelBounds(large, placed, 2, 8, 'vcuts'), { x: 0, y: 0, width: 218, height: 96 })
+  const small = [{ bounds: { x: 0, y: 0, width: 25, height: 44 }, quantity: 2 }]
+  const minimum = panelBounds(small, layoutPanel(small, settings), 2, 8, 'vcuts', 'frame', false)
+  assert.equal(minimum.width, 70)
+  assert.equal(minimum.height, 70)
+})
 test('mixed packing fills the space beside a tall PCB before making the panel taller', () => {
   const placements = packPanel(sources, { gap: 2, separation: 'vcuts' })
   const boxes = placements.map(p => placedBounds(sources[p.source]!.bounds, p))

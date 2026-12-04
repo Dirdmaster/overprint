@@ -35,7 +35,7 @@
     "separation": "Separation method",
     "separationMode": { "mousebites": "Mouse bites", "vcuts": "V-cuts with routed corners" },
     "cornerRoutingTarget": "Corner routing target: Ø{diameter} mm cutter",
-    "vcutHint": "Uses safe full-length V-cuts and routes mixed-size boundaries where a score would cross another board. Uses 2 mm sacrificial strips and corner pockets sized for a 1.6 mm cutter where it fits, with a visible 1 mm fallback. No mouse bites. Original board corners are preserved. Minimum scored panel size is 70 × 70 mm; enable padding or add copies to reach it. Requires at least 0.6 mm board thickness.",
+    "vcutHint": "Uses safe full-length V-cuts and routes mixed-size boundaries where a score would cross another board. Uses 2 mm sacrificial strips and corner pockets sized for a 1.6 mm cutter where it fits, with a visible 1 mm fallback. No mouse bites. Original board corners are preserved. Scored panels always meet the 70 × 70 mm minimum; only the required padding is added. Requires at least 0.6 mm board thickness.",
     "railWidth": "Rail width (mm)",
     "gap": "Routing gap (mm)",
     "routingRadius": "Routing radius (mm)",
