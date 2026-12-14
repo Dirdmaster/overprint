@@ -223,6 +223,10 @@ const fill = (region: Target, stroke: PaintStroke) => {
     }
     const { x, y, width, height } = target.bounds
     const source = paintRegionSource(target, paintColor.value, props.side)
+    if (new TextEncoder().encode(source).length > 2_000_000) {
+      emit('error', 'This opening exceeds the 2 MB artwork limit. Use a smaller artwork window.')
+      return
+    }
     const existing = items.value.find(
       (item) => item.gold?.path === target.path && item.side === props.side
     )

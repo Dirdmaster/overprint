@@ -12,6 +12,7 @@ const project = {
 }
 const square = (x: number, y: number, size: number) => `M${x},${y} L${x + size},${y} L${x + size},${y + size} L${x},${y + size} Z`
 const gerber = '%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.500*%\nM02*\n'
+const withoutGerberFingerprint = (data: Uint8Array) => strFromU8(data).replace(/^%ADD\d+C,0\.01\d{2}\*%\n/gm, '')
 const manufacturing = {
   version: 1, side: 'front', silk: true, mask: '#202723', fabrication: false, artwork: [],
   board: { name: 'Paint test', bounds: { x: 0, y: 0, width: 20, height: 20 }, outline: square(0, 0, 20), holes: '',
@@ -340,9 +341,9 @@ test('Expose Existing Copper saves a mask-only artwork window and preserves the 
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
   const files = unzipSync(readFileSync((await (await download).path())!))
-  expect(strFromU8(files['F_Cu.gbr']!)).toContain(nativeCopper)
-  expect(strFromU8(files['F_Mask.gbr']!)).toMatch(/G36\*[\s\S]*X0008000000Y-0008000000D0[12]\*[\s\S]*G37\*/)
-  expect(strFromU8(files['B_Mask.gbr']!)).not.toContain('G36*')
+  expect(withoutGerberFingerprint(files['Gerber_TopLayer.GTL']!)).toContain(nativeCopper)
+  expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).toMatch(/G36\*[\s\S]*X0008000000Y-0008000000D0[12]\*[\s\S]*G37\*/)
+  expect(strFromU8(files['Gerber_BottomSolderMaskLayer.GBS']!)).not.toContain('G36*')
 })
 
 test('clicks an independent rear GND island with silkscreen hidden and exports only its rear mask', async ({ page }) => {
@@ -369,7 +370,7 @@ test('clicks an independent rear GND island with silkscreen hidden and exports o
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
   const files = unzipSync(readFileSync((await (await download).path())!))
-  expect(strFromU8(files['B_Mask.gbr']!)).toContain('G36*')
-  expect(strFromU8(files['B_Cu.gbr']!)).toContain(gerber)
-  expect(strFromU8(files['F_Mask.gbr']!)).not.toContain('G36*')
+  expect(strFromU8(files['Gerber_BottomSolderMaskLayer.GBS']!)).toContain('G36*')
+  expect(withoutGerberFingerprint(files['Gerber_BottomLayer.GBL']!)).toContain(gerber)
+  expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).not.toContain('G36*')
 })
