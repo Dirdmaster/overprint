@@ -374,3 +374,22 @@ test('clicks an independent rear GND island with silkscreen hidden and exports o
   expect(withoutGerberFingerprint(files['Gerber_BottomLayer.GBL']!)).toContain(gerber)
   expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).not.toContain('G36*')
 })
+
+test('a reopened project can expose saved copper under a larger silkscreen outline', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-silkscreen'] = [`${square(4, 4, 12)} ${square(4.3, 4.3, 11.4)}`]
+  data.board.layers['front-copper'] = [square(7, 7, 4)]
+  data.board.layers['front-mask'] = []
+  await open(page, data)
+  const saved = await save(page)
+  expect(saved.board.layers['front-copper']).toEqual(data.board.layers['front-copper'])
+  await open(page, saved)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  await expect(page.getByRole('button', { name: 'Delete Exposed copper', exact: true })).toBeVisible()
+  const opening = (await save(page)).artwork[0]
+  expect(opening.gold.copperOnly).toBe(true)
+  expect(opening.x).toBeGreaterThan(7)
+  expect(opening.width).toBeLessThan(4)
+})

@@ -69,6 +69,17 @@ const clip = (subject: Point[][], other: Point[][], operation: number): Point[][
   clipper.Execute(operation, result, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd)
   return result
 }
+const unionCopper = (shapes: Point[][][]): Point[][] => {
+  const clipper = new ClipperLib.Clipper()
+  for (const shape of shapes) {
+    for (const { outer, holes } of goldContours(shape)) {
+      clipper.AddPaths([outer, ...holes], ClipperLib.PolyType.ptSubject, true)
+    }
+  }
+  const result: Point[][] = []
+  clipper.Execute(ClipperLib.ClipType.ctUnion, result, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+  return result
+}
 const expand = (rings: Point[][], distance: number): Point[][] => {
   if (!rings.length) return []
   const offset = new ClipperLib.ClipperOffset(2, 0.0005 * SCALE)
@@ -85,6 +96,22 @@ const goldContours = (rings: Point[][]): ClipperLib.ExPolygons => {
   const tree = new ClipperLib.PolyTree()
   clipper.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd)
   return ClipperLib.JS.PolyTreeToExPolygons(tree)
+}
+
+const copperWindowFits = (rings: Point[][], copper: Point[][]) =>
+  copper.length > 0 && area(clip(
+    expand(goldContours(rings).flatMap(({ outer, holes }) => [outer, ...holes]), COPPER_MARGIN_MM),
+    copper,
+    ClipperLib.ClipType.ctDifference
+  )) <= 1
+
+export const createCopperWindowCheck = (paths: string[]) => {
+  const copper = unionCopper(paths.filter(Boolean).map(polygonRings))
+  const checked = new Map<string, boolean>()
+  return (path: string) => {
+    if (!checked.has(path)) checked.set(path, copperWindowFits(polygonRings(path), copper))
+    return checked.get(path)!
+  }
 }
 
 // Gerber clear polarity would erase native copper and mask inside a cutout.
@@ -128,6 +155,7 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
   const drills = [board.holes, ...(board.layers[`${side}-blind-drill`] ?? [])].filter(Boolean).map(polygonRings)
   const copper = (board.layers[`${side}-copper`] ?? []).map(polygonRings)
   const mask = (board.layers[`${side}-mask`] ?? []).map(polygonRings)
+  const copperSurface = gold.some(item => item.gold?.copperOnly) ? unionCopper(copper) : []
   const placed: Point[][] = []
   const result: GoldExportRegions = { copper: [], mask: [] }
   for (const item of gold) {
@@ -157,10 +185,10 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
     const overlappingCopper = nearbyCopper.filter(index => area(clip(contours, copper[index]!, ClipperLib.ClipType.ctIntersection)) > 1)
     const coveringCopper = overlappingCopper.find(index => area(clip(contours, copper[index]!, ClipperLib.ClipType.ctDifference)) <= 1)
     const exposeExisting = coveringCopper !== undefined && overlappingCopper.length === 1
-    if (copperOnly && (!exposeExisting || area(clip(expand(contours, COPPER_MARGIN_MM), copper[coveringCopper]!, ClipperLib.ClipType.ctDifference)) > 1)) {
+    if (copperOnly && !copperWindowFits(contours, copperSurface)) {
       throw new Error(`Exposed copper layer “${item.name}” must sit over existing copper with at least ${COPPER_MARGIN_MM} mm of copper around it.`)
     }
-    if (!exposeExisting && nearbyCopper.length) {
+    if (!copperOnly && !exposeExisting && nearbyCopper.length) {
       throw new Error(`ENIG layer “${item.name}” is within ${CLEARANCE_MM} mm of existing copper. Paint wholly over one continuous copper region or in clear space.`)
     }
     placed.push(...contours)
@@ -175,14 +203,16 @@ export const goldPath = (rings: Point[][]) => rings.map((ring) => `M${ring.map((
 
 // Keep the hover and placement slightly inside the export thresholds. Coordinate
 // rounding and polygon offsets must not turn an offered region into an invalid one.
-export const zoneOpenings = (board: BoardPackage, artwork: Artwork[], zone: CopperZone): GoldRegion[] => {
+export const zoneOpenings = (board: BoardPackage, artwork: Artwork[], zone: Pick<CopperZone, 'side' | 'path'>): GoldRegion[] => {
   const allowance = 0.01
   const { side } = zone
   const normalized = (path: string) => goldContours(polygonRings(path)).flatMap(({ outer, holes }) => [outer, ...holes])
   const outline = expand(normalized(board.outline), -CLEARANCE_MM - allowance)
   const zoneInterior = expand(normalized(zone.path), -COPPER_MARGIN_MM - allowance)
-  const nativeCopper = (board.layers[`${side}-copper`] ?? []).filter(Boolean)
-    .flatMap(path => expand(normalized(path), -COPPER_MARGIN_MM - allowance))
+  const nativeCopper = expand(
+    unionCopper((board.layers[`${side}-copper`] ?? []).filter(Boolean).map(polygonRings)),
+    -COPPER_MARGIN_MM - allowance
+  )
   let region = clip(clip(zoneInterior, nativeCopper, ClipperLib.ClipType.ctIntersection), outline, ClipperLib.ClipType.ctIntersection)
   const blocked = [
     ...[board.holes, ...(board.layers[`${side}-blind-drill`] ?? [])].filter(Boolean).map(normalized),

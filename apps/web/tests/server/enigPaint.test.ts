@@ -135,3 +135,15 @@ test('older four-layer exports can expose copper without reimporting', () => {
   }
   assert.equal(validateGoldRegions(olderBoard, [item], 'front').mask.length, 1)
 })
+
+test('a copper window can span overlapping polygons in saved copper geometry', () => {
+  const item = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const copperBoard = {
+    ...board,
+    layers: { 'front-copper': [square(5, 6, 4.2), square(8.8, 6, 4.2)], 'front-mask': [] }
+  }
+  assert.deepEqual(validateGoldRegions(copperBoard, [item], 'front').copper, [])
+  assert.equal(validateGoldRegions(copperBoard, [item], 'front').mask.length, 1)
+  copperBoard.layers['front-copper'] = [square(5, 6, 4), square(9.1, 6, 4)]
+  assert.throws(() => validateGoldRegions(copperBoard, [item], 'front'), /over existing copper/)
+})
