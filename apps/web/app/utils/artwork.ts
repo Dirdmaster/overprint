@@ -11,7 +11,7 @@ export type Artwork = {
   appearance?: AppearanceDefinition
   drawing?: DrawingDefinition
   library?: LibraryLink
-  gold?: { path: string; bounds: { x: number; y: number; width: number; height: number } }
+  gold?: { copperOnly?: true; copperTone?: true; zoneId?: string; path: string; bounds: { x: number; y: number; width: number; height: number } }
   locked?: boolean
   nativeSilk?: { baseColor?: string; colors: Record<string, string> }
   kind?: 'layer' | 'folder'; parentId?: string; collapsed?: boolean

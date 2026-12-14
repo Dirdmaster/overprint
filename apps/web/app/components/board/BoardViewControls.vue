@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Layers } from '@lucide/vue'
 import { useCanvasView } from '../../composables/canvas/useCanvasView'
-const { showBoth, fit } = useCanvasView()
+const { showBoth, showCopperPlanes, fit } = useCanvasView()
 import type { BoardModels } from '../../utils/boardModels'
 
 const props = withDefaults(
@@ -94,7 +95,7 @@ const modelSummary = computed(() =>
   </details>
   <div
     class="grid gap-1 p-2"
-    :class="modelView ? 'grid-cols-2' : 'grid-cols-3'"
+    :class="modelView ? 'grid-cols-2' : 'grid-cols-[repeat(3,minmax(0,1fr))_2.25rem]'"
     role="group"
     v-if="showBoardSide"
     aria-label="Board side"
@@ -112,7 +113,7 @@ const modelSummary = computed(() =>
       v-for="value in ['front', 'back']"
       :key="value"
       :aria-pressed="side === value && (modelView || !showBoth)"
-      class="h-9 rounded-md px-5 text-xs font-medium"
+      class="h-9 rounded-md px-2 text-xs font-medium"
       :class="
         side === value && (modelView || !showBoth)
           ? 'bg-accent text-on-accent'
@@ -121,6 +122,18 @@ const modelSummary = computed(() =>
       @click="focusSide(value)"
     >
       {{ value === 'front' ? 'Front' : 'Back' }}
+    </button>
+    <button
+      v-if="!modelView"
+      type="button"
+      class="flex size-9 items-center justify-center rounded-md"
+      :class="showCopperPlanes ? 'bg-accent text-on-accent' : 'bg-soft text-muted hover:text-ink'"
+      aria-label="Copper planes"
+      :aria-pressed="showCopperPlanes"
+      title="Copper planes"
+      @click="showCopperPlanes = !showCopperPlanes"
+    >
+      <Layers class="size-4" />
     </button>
   </div>
 </template>

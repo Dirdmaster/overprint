@@ -2,13 +2,15 @@ import ClipperLib from 'clipper-lib'
 import { ShapeUtils } from 'three/src/extras/ShapeUtils.js'
 import { Vector2 } from 'three/src/math/Vector2.js'
 import type { Artwork } from './artwork'
-import type { BoardPackage } from './boardPackage'
+import type { BoardPackage, CopperZone } from './boardPackage'
 
 export type GoldRegion = { path: string; bounds: { x: number; y: number; width: number; height: number } }
 export type GoldExportRegions = { copper: Point[][]; mask: Point[][] }
 type Point = { X: number; Y: number }
 const SCALE = 100000
 const CLEARANCE_MM = 0.25
+const COPPER_MARGIN_MM = 0.1
+export const COPPER_PREVIEW_COLOR = '#bd7353'
 const toPoint = (x: number, y: number): Point => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) })
 
 // Board-package geometry and Live Paint regions are closed M/L/Z polygons.
@@ -67,9 +69,20 @@ const clip = (subject: Point[][], other: Point[][], operation: number): Point[][
   clipper.Execute(operation, result, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd)
   return result
 }
+const unionCopper = (shapes: Point[][][]): Point[][] => {
+  const clipper = new ClipperLib.Clipper()
+  for (const shape of shapes) {
+    for (const { outer, holes } of goldContours(shape)) {
+      clipper.AddPaths([outer, ...holes], ClipperLib.PolyType.ptSubject, true)
+    }
+  }
+  const result: Point[][] = []
+  clipper.Execute(ClipperLib.ClipType.ctUnion, result, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+  return result
+}
 const expand = (rings: Point[][], distance: number): Point[][] => {
   if (!rings.length) return []
-  const offset = new ClipperLib.ClipperOffset()
+  const offset = new ClipperLib.ClipperOffset(2, 0.0005 * SCALE)
   offset.AddPaths(rings, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon)
   const result: Point[][] = []
   offset.Execute(result, distance * SCALE)
@@ -83,6 +96,22 @@ const goldContours = (rings: Point[][]): ClipperLib.ExPolygons => {
   const tree = new ClipperLib.PolyTree()
   clipper.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftEvenOdd)
   return ClipperLib.JS.PolyTreeToExPolygons(tree)
+}
+
+const copperWindowFits = (rings: Point[][], copper: Point[][]) =>
+  copper.length > 0 && area(clip(
+    expand(goldContours(rings).flatMap(({ outer, holes }) => [outer, ...holes]), COPPER_MARGIN_MM),
+    copper,
+    ClipperLib.ClipType.ctDifference
+  )) <= 1
+
+export const createCopperWindowCheck = (paths: string[]) => {
+  const copper = unionCopper(paths.filter(Boolean).map(polygonRings))
+  const checked = new Map<string, boolean>()
+  return (path: string) => {
+    if (!checked.has(path)) checked.set(path, copperWindowFits(polygonRings(path), copper))
+    return checked.get(path)!
+  }
 }
 
 // Gerber clear polarity would erase native copper and mask inside a cutout.
@@ -102,7 +131,7 @@ const solidGoldRegions = (polygons: ClipperLib.ExPolygons): Point[][] => polygon
   return triangles
 })
 
-export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], side: string) => {
+const visibleOpenings = (artwork: Artwork[], side: string) => {
   const byId = new Map(artwork.map((item) => [item.id, item]))
   const visible = (item: Artwork): boolean => {
     const seen = new Set<string>()
@@ -114,47 +143,102 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
     }
     return true
   }
-  const gold = artwork.filter((item) => item.side === side && item.gold && visible(item))
+  return artwork.filter((item) => item.side === side && item.gold && visible(item))
+}
+export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], side: string) => {
+  const gold = visibleOpenings(artwork, side)
   if (!gold.length) return { copper: [], mask: [] }
   if (!Array.isArray(board.layers[`${side}-copper`]) || !Array.isArray(board.layers[`${side}-mask`])) {
     throw new Error('ENIG requires copper and solder-mask geometry from a current board import.')
   }
   const outline = polygonRings(board.outline)
-  const holes = board.holes ? polygonRings(board.holes) : []
+  const drills = [board.holes, ...(board.layers[`${side}-blind-drill`] ?? [])].filter(Boolean).map(polygonRings)
   const copper = (board.layers[`${side}-copper`] ?? []).map(polygonRings)
   const mask = (board.layers[`${side}-mask`] ?? []).map(polygonRings)
+  const copperSurface = gold.some(item => item.gold?.copperOnly) ? unionCopper(copper) : []
   const placed: Point[][] = []
   const result: GoldExportRegions = { copper: [], mask: [] }
   for (const item of gold) {
+    const copperOnly = item.gold?.copperOnly
+    const zoneId = item.gold?.zoneId
+    const material = copperOnly ? 'Exposed copper' : item.gold?.copperTone ? 'Copper' : 'ENIG'
     const rings = goldItemRings(item)
     const polygons = goldContours(rings)
     if (polygons.length !== 1 || !polygons[0]?.outer.length) {
-      throw new Error(`ENIG layer “${item.name}” needs one enclosed region.`)
+      throw new Error(`${material} layer “${item.name}” needs one enclosed region.`)
     }
     const contours = [polygons[0].outer, ...polygons[0].holes]
     const clearance = expand(contours, CLEARANCE_MM)
     if (area(clip(clearance, outline, ClipperLib.ClipType.ctDifference)) > 1 ||
-        (holes.length && area(clip(clearance, holes, ClipperLib.ClipType.ctIntersection)) > 1) ||
+        drills.some(rings => area(clip(clearance, rings, ClipperLib.ClipType.ctIntersection)) > 1) ||
         mask.some((rings) => rings.length && area(clip(clearance, rings, ClipperLib.ClipType.ctIntersection)) > 1) ||
         area(clip(clearance, placed, ClipperLib.ClipType.ctIntersection)) > 1) {
-      throw new Error(`ENIG layer “${item.name}” is within ${CLEARANCE_MM} mm of a board edge, hole, mask opening, or another gold region.`)
+      throw new Error(`${material} layer “${item.name}” is within ${CLEARANCE_MM} mm of a board edge, hole, mask opening, or another exposed region.`)
+    }
+    if (zoneId) {
+      const zone = board.copperZones?.find(zone => zone.side === side && zone.id === zoneId)
+      if (!zone || area(clip(contours, polygonRings(zone.path), ClipperLib.ClipType.ctDifference)) > 1) {
+        throw new Error(`The filled copper zone for “${item.name}” changed. Reapply the opening in Live Paint.`)
+      }
     }
     const nearbyCopper = copper.flatMap((rings, index) => rings.length && area(clip(clearance, rings, ClipperLib.ClipType.ctIntersection)) > 1 ? [index] : [])
     const overlappingCopper = nearbyCopper.filter(index => area(clip(contours, copper[index]!, ClipperLib.ClipType.ctIntersection)) > 1)
     const coveringCopper = overlappingCopper.find(index => area(clip(contours, copper[index]!, ClipperLib.ClipType.ctDifference)) <= 1)
     const exposeExisting = coveringCopper !== undefined && overlappingCopper.length === 1
-    if (!exposeExisting && nearbyCopper.length) {
-      throw new Error(`ENIG layer “${item.name}” is within ${CLEARANCE_MM} mm of existing copper. Paint wholly over one continuous copper region or in clear space.`)
+    if (copperOnly && !copperWindowFits(contours, copperSurface)) {
+      throw new Error(`Exposed copper layer “${item.name}” must sit over existing copper with at least ${COPPER_MARGIN_MM} mm of copper around it.`)
+    }
+    if (!copperOnly && !exposeExisting && nearbyCopper.length) {
+      throw new Error(`${material} layer “${item.name}” is within ${CLEARANCE_MM} mm of existing copper. Paint wholly over one continuous copper region or in clear space.`)
     }
     placed.push(...contours)
     const solid = solidGoldRegions(polygons)
     result.mask.push(...solid)
-    if (!exposeExisting) result.copper.push(...solid)
+    if (!copperOnly && !exposeExisting) result.copper.push(...solid)
   }
   return result
 }
 
 export const goldPath = (rings: Point[][]) => rings.map((ring) => `M${ring.map(({ X, Y }) => `${X / SCALE},${Y / SCALE}`).join(' L')} Z`).join(' ')
+
+// Keep the hover and placement slightly inside the export thresholds. Coordinate
+// rounding and polygon offsets must not turn an offered region into an invalid one.
+export const zoneOpenings = (board: BoardPackage, artwork: Artwork[], zone: Pick<CopperZone, 'side' | 'path'>): GoldRegion[] => {
+  const allowance = 0.01
+  const { side } = zone
+  const normalized = (path: string) => goldContours(polygonRings(path)).flatMap(({ outer, holes }) => [outer, ...holes])
+  const outline = expand(normalized(board.outline), -CLEARANCE_MM - allowance)
+  const zoneInterior = expand(normalized(zone.path), -COPPER_MARGIN_MM - allowance)
+  const nativeCopper = expand(
+    unionCopper((board.layers[`${side}-copper`] ?? []).filter(Boolean).map(polygonRings)),
+    -COPPER_MARGIN_MM - allowance
+  )
+  let region = clip(clip(zoneInterior, nativeCopper, ClipperLib.ClipType.ctIntersection), outline, ClipperLib.ClipType.ctIntersection)
+  const blocked = [
+    ...[board.holes, ...(board.layers[`${side}-blind-drill`] ?? [])].filter(Boolean).map(normalized),
+    ...(board.layers[`${side}-mask`] ?? []).filter(Boolean).map(normalized),
+    ...visibleOpenings(artwork, side).flatMap(item =>
+      goldContours(goldItemRings(item)).map(({ outer, holes }) => [outer, ...holes]))
+  ]
+  if (region.length && blocked.length) {
+    const clipper = new ClipperLib.Clipper()
+    clipper.AddPaths(blocked.flatMap(obstacle => expand(obstacle, CLEARANCE_MM + allowance)), ClipperLib.PolyType.ptSubject, true)
+    const keepouts: Point[][] = []
+    clipper.Execute(ClipperLib.ClipType.ctUnion, keepouts, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+    region = clip(region, keepouts, ClipperLib.ClipType.ctDifference)
+  }
+  return goldContours(region).map(({ outer, holes }) => {
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+    for (const { X, Y } of outer) {
+      left = Math.min(left, X); top = Math.min(top, Y)
+      right = Math.max(right, X); bottom = Math.max(bottom, Y)
+    }
+    return {
+      path: goldPath([outer, ...holes]),
+      bounds: { x: left / SCALE, y: top / SCALE, width: (right - left) / SCALE, height: (bottom - top) / SCALE }
+    }
+  })
+}
 
 export const addGerberRegions = (gerber: string, rings: Point[][]): string => {
   if (!rings.length) return gerber

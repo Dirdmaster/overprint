@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import ClipperLib from 'clipper-lib'
-import { addGerberRegions, goldItemRings, polygonRings, validateGoldRegions } from '../../app/utils/enigPaint.ts'
+import { addGerberRegions, goldItemRings, polygonRings, validateGoldRegions, zoneOpenings } from '../../app/utils/enigPaint.ts'
 import type { Artwork } from '../../app/utils/artwork.ts'
 import type { BoardPackage } from '../../app/utils/boardPackage.ts'
 import { createPaintRegions } from '../../app/utils/paintRegions.ts'
@@ -69,4 +69,81 @@ test('ENIG exposes a continuous native copper fill without adding copper', () =>
   assert.equal(regions.mask.length, 1)
   const partialBoard = { ...board, layers: { 'front-copper': [square(1, 1, 10)], 'front-mask': [] } }
   assert.throws(() => validateGoldRegions(partialBoard, [gold(square(8, 8, 2), 10, 8)], 'front'), /Paint wholly over one continuous copper region/)
+})
+
+test('an existing copper window opens only the mask and requires copper after a move or sync', () => {
+  const window = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const fill = square(7, 7, 4)
+  const filledBoard = { ...board, layers: { 'front-copper': [fill], 'front-mask': [] } }
+  const regions = validateGoldRegions(filledBoard, [window], 'front')
+  assert.deepEqual(regions.copper, [])
+  assert.equal(regions.mask.length, 1)
+  assert.throws(() => validateGoldRegions(filledBoard, [{ ...window, x: 10 }], 'front'), /must sit over existing copper/)
+  assert.throws(() => validateGoldRegions({ ...filledBoard, layers: { ...filledBoard.layers, 'front-copper': [] } }, [window], 'front'), /must sit over existing copper/)
+  assert.throws(() => validateGoldRegions(filledBoard, [{ ...window, x: 7.05 }], 'front'), /at least 0.1 mm/)
+})
+
+test('picking a zone clips to the actual copper islands and preserves clearance at holes and pads', () => {
+  const pour = `${square(0.05, 0.05, 11)} ${square(3, 3, 1)}`
+  const island = square(14, 14, 4)
+  const zone = { id: 'ground', net: 'GND', side: 'front' as const, path: `${pour} ${island}` }
+  const filledBoard = {
+    ...board, holes: square(7, 7, 1), copperZones: [zone],
+    layers: { 'front-copper': [pour, island], 'front-mask': [square(5, 5, 1)] }
+  }
+  const regions = zoneOpenings(filledBoard, [], zone)
+  assert.equal(regions.length, 2)
+  const opening = regions.find(region => region.bounds.x < 1)!
+  const layer = { ...gold(opening.path), ...opening.bounds, gold: { ...opening, copperOnly: true as const, zoneId: zone.id } }
+  const output = validateGoldRegions(filledBoard, [layer], 'front')
+  const at = (x: number, y: number) => output.mask.some(ring => ClipperLib.Clipper.PointInPolygon({ X: x * 100000, Y: y * 100000 }, ring) !== 0)
+  assert.equal(at(2, 2), true)
+  for (const [x, y] of [[0.2, 2], [2.95, 3.5], [4.8, 5.5], [6.8, 7.5], [15, 15]]) {
+    assert.equal(at(x!, y!), false, `mask must cover ${x},${y}`)
+  }
+  assert.deepEqual(output.copper, [])
+  assert.throws(() => validateGoldRegions({ ...filledBoard, copperZones: [] }, [layer], 'front'), /filled copper zone.*changed/)
+})
+
+test('copper openings respect blind drill clearances only on the affected surface', () => {
+  const item = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const fill = square(6, 6, 8)
+  const blindBoard = {
+    ...board,
+    layers: {
+      'front-copper': [fill], 'back-copper': [fill],
+      'front-mask': [], 'back-mask': [],
+      'front-blind-drill': [square(8.9, 8.9, 0.2)]
+    }
+  }
+  assert.throws(() => validateGoldRegions(blindBoard, [item], 'front'), /hole/)
+  assert.equal(validateGoldRegions(blindBoard, [{ ...item, side: 'back' }], 'back').mask.length, 1)
+})
+
+test('older four-layer exports can expose copper without reimporting', () => {
+  const item = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const fill = square(6, 6, 8)
+  const olderBoard: BoardPackage = {
+    ...board,
+    layers: { 'front-copper': [fill], 'back-copper': [fill], 'front-mask': [], 'back-mask': [] },
+    fabrication: {
+      version: 1, copperLayers: 4, originMm: [0, 0],
+      files: {
+        'fabrication/drill-0.drl': 'M48\n; #@! TF.FileFunction,Plated,1,4,PTH\n%\nM30\n'
+      }
+    }
+  }
+  assert.equal(validateGoldRegions(olderBoard, [item], 'front').mask.length, 1)
+})
+
+test('a copper window can span overlapping polygons in saved copper geometry', () => {
+  const item = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const copperBoard = {
+    ...board,
+    layers: { 'front-copper': [square(5, 6, 4.2), square(8.8, 6, 4.2)], 'front-mask': [] }
+  }
+  assert.deepEqual(validateGoldRegions(copperBoard, [item], 'front').copper, [])
+  assert.equal(validateGoldRegions(copperBoard, [item], 'front').mask.length, 1)
+  copperBoard.layers['front-copper'] = [square(5, 6, 4), square(9.1, 6, 4)]
+  assert.throws(() => validateGoldRegions(copperBoard, [item], 'front'), /over existing copper/)
 })

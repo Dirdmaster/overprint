@@ -79,6 +79,30 @@ class ExportTests(unittest.TestCase):
                 # Back view mirrors the asymmetric point 15 about x=30 to 45.
                 self.assertEqual(2 * 10 + 40 - geometry['pads'][0]['positionMm'][0], 45)
 
+    def test_exports_saved_zone_fills_as_distinct_outer_layer_geometry(self):
+        board = self.board()
+        ground = pcb.NETINFO_ITEM(board, 'GND')
+        board.Add(ground)
+        for layer in [pcb.F_Cu, pcb.B_Cu]:
+            zone = pcb.ZONE(board)
+            zone.SetLayer(layer)
+            zone.SetNetCode(ground.GetNetCode())
+            board.Add(zone)
+            polygons = pcb.SHAPE_POLY_SET()
+            for x, y in [(20, 30), (30, 45)]:
+                polygons.NewOutline()
+                for u, v in [(x, y), (x + 3, y), (x + 3, y + 3), (x, y + 3)]:
+                    polygons.Append(pcb.FromMM(u), pcb.FromMM(v))
+            zone.SetFilledPolysList(layer, polygons)
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / 'zones.overprint-board'
+            export_board(board, destination)
+            with zipfile.ZipFile(destination) as archive:
+                zones = json.loads(archive.read('geometry.json'))['copperZones']
+                self.assertEqual({zone['side'] for zone in zones}, {'front', 'back'})
+                self.assertEqual({zone['net'] for zone in zones}, {'GND'})
+                self.assertTrue(all(len(zone['polygons']) == 2 for zone in zones))
+
     def test_native_fabrication_includes_inner_copper_and_routed_drills(self):
         board = self.board()
         board.SetCopperLayerCount(4)

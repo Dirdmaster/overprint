@@ -40,11 +40,21 @@ export const createDrawingReader = (board: SExpr, geometry: BoardGeometry) => {
     if (!relevant.length) return
     const fills = children(node, 'filled_polygon')
     if (!fills.length) { geometry.warn('Unfilled zones are omitted. Fill zones in KiCad and save the PCB before importing.'); return }
+    const zoneRings = new Map<string, Ring[]>()
     for (const fill of fills) {
       const layer = atom(child(fill, 'layer')) || relevant[0]!
       // Preserve bridged holes in saved fill contours; do not replace fills with zone boundaries.
-      geometry.addLayer(layer, world([positive(pointList(fill))], position(footprint), rotation(footprint)))
+      const rings = world([positive(pointList(fill))], position(footprint), rotation(footprint))
+      geometry.addLayer(layer, rings)
+      if (layer === 'F.Cu' || layer === 'B.Cu') {
+        const collected = zoneRings.get(layer) ?? []
+        collected.push(...rings)
+        zoneRings.set(layer, collected)
+      }
     }
+    const id = atom(child(node, 'uuid')) || atom(child(node, 'tstamp'))
+    const net = atom(child(node, 'net_name')) || atom(child(node, 'net'))
+    for (const [layer, rings] of zoneRings) geometry.addCopperZone(layer, id, /^\d+$/.test(net) ? '' : net, rings)
   }
   return { drawing, zone }
 }

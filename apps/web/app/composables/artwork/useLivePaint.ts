@@ -9,9 +9,9 @@ export const paintPresets: PaintSwatch[] = [
 ]
 export const useLivePaint = () => {
   const color = useEditorRef('live-paint-color', () => '#ffd426')
-  const material = useEditorRef<'ink' | 'enig'>('live-paint-material', () => 'ink')
+  const material = useEditorRef<'ink' | 'enig' | 'copper'>('live-paint-material', () => 'ink')
   const hoverSurface = useEditorRef<symbol | undefined>('live-paint-hover-surface', () => undefined)
-  const pointer = useEditorRef<{ x: number; y: number; valid: boolean } | null>('live-paint-pointer', () => null)
+  const pointer = useEditorRef<{ x: number; y: number; valid: boolean; problem?: string } | null>('live-paint-pointer', () => null)
   const previewColor = useEditorRef<string|undefined>('live-paint-preview-color',()=>undefined)
   const picking = useEditorRef('live-paint-picking', () => false), holdingAlt = useEditorRef('live-paint-alt', () => false)
   const sampler = computed(() => picking.value || holdingAlt.value)

@@ -6,6 +6,7 @@ import PlacementOverlay from '../artwork/PlacementOverlay.vue'
 import PrintReviewOverlay from '../artwork/PrintReviewOverlay.vue'
 import PenCanvas from '../artwork/PenCanvas.vue'
 import VectorNodes from '../artwork/VectorNodes.vue'
+import { useCanvasView } from '../../composables/canvas/useCanvasView'
 import { useCanvasToolState } from '../../composables/canvas/useCanvasToolState'
 import { isShapeTool } from '../../utils/drawing'
 import NativeSilkscreen from './NativeSilkscreen.vue'
@@ -25,6 +26,12 @@ const props = defineProps<{
 defineEmits<{ error: [message: string] }>()
 const faceId = useId()
 const { active, selected } = useCanvasToolState()
+const { showCopperPlanes } = useCanvasView()
+const copperPlanes = computed(() =>
+  props.board.copperZones
+    ? props.board.copperZones.filter((zone) => zone.side === props.side).map((zone) => zone.path)
+    : (props.board.layers[`${props.side}-copper`] ?? [])
+)
 const mirror = computed(() =>
   props.side === 'back'
     ? `translate(${2 * props.board.bounds.x + props.board.bounds.width} 0) scale(-1 1)`
@@ -88,6 +95,16 @@ const mirror = computed(() =>
         :side="side"
       />
       <ArtworkCanvas :side="side" />
+      <BoardReference
+        v-if="showCopperPlanes && copperPlanes.length"
+        :paths="copperPlanes"
+        :bounds="board.bounds"
+        color="#d98653"
+        opacity="0.45"
+        pointer-events="none"
+        aria-hidden="true"
+        data-copper-plane-overlay
+      />
       <g :clip-path="`url(#${faceId}-exposed-mask)`">
         <BoardReference
           :paths="board.layers[`${side}-copper`] ?? []"

@@ -6,6 +6,7 @@ import { useCanvasTools } from '../../composables/canvas/useCanvasTools'
 import ArtworkTransformHandles from './ArtworkTransformHandles.vue'
 import { computed, onMounted, onBeforeUnmount } from 'vue'
 import { artworkRows, isArtworkLocked, type Artwork } from '../../utils/artwork'
+import { COPPER_PREVIEW_COLOR, goldItemRings, goldPath } from '../../utils/enigPaint'
 const props = defineProps<{ side: string; interactive?: boolean }>()
 const { items, selectionIds, selectedArtwork, select, checkpoint, patchItems } = useArtwork()
 const { active } = useCanvasTools()
@@ -171,11 +172,11 @@ onBeforeUnmount(() => window.removeEventListener('blur', finish))
     :transform="`rotate(${item.rotation} ${item.x + item.width / 2} ${item.y + item.height / 2})`"
   >
     <image
-      v-if="!interactive"
+      v-if="!interactive && !(item.gold?.copperOnly || item.gold?.copperTone)"
       v-bind="svgImageAttributes(item, side)"
       pointer-events="none"
     />
-    <template v-else>
+    <template v-else-if="interactive">
       <rect
         :x="item.x"
         :y="item.y"
@@ -212,4 +213,14 @@ onBeforeUnmount(() => window.removeEventListener('blur', finish))
       />
     </template>
   </g>
+  <template v-if="!interactive">
+    <path
+      v-for="item in visible.filter((item) => item.gold?.copperOnly || item.gold?.copperTone)"
+      :key="item.id"
+      :d="goldPath(goldItemRings(item))"
+      :fill="COPPER_PREVIEW_COLOR"
+      fill-rule="evenodd"
+      pointer-events="none"
+    />
+  </template>
 </template>

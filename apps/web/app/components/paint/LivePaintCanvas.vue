@@ -13,12 +13,17 @@ import { useLivePaint } from '../../composables/artwork/useLivePaint'
 import { useNativeSilk } from '../../composables/artwork/useNativeSilk'
 import { useArtwork } from '../../composables/artwork/useArtwork'
 import { shallowRef, computed, watch, onMounted, onBeforeUnmount, useTemplateRef, useId } from 'vue'
-import type { BoardPackage } from '../../utils/boardPackage'
-import { artworkRows, isArtworkLocked } from '../../utils/artwork'
+import type { BoardPackage, CopperZone } from '../../utils/boardPackage'
+import { artworkRows, isArtworkLocked, type Artwork } from '../../utils/artwork'
 import { createArtworkPaint, type ArtworkPaintHit } from '../../utils/artworkPaint'
 import { createPaintRegions, paintRegionSource, type PaintRegion } from '../../utils/paintRegions'
 import { nativeSilkSettings } from '../../utils/nativeSilk'
-import { validateGoldRegions } from '../../utils/enigPaint'
+import {
+  COPPER_PREVIEW_COLOR,
+  createCopperWindowCheck,
+  validateGoldRegions,
+  zoneOpenings
+} from '../../utils/enigPaint'
 const props = defineProps<{
   board: BoardPackage
   side: string
@@ -44,6 +49,13 @@ const {
 const { selected } = useCanvasToolState()
 const surfaces = usePaintSurfaces()
 const surfaceKey = Symbol('paint-face')
+const paintColor = computed(() =>
+  material.value === 'copper'
+    ? COPPER_PREVIEW_COLOR
+    : material.value === 'enig'
+      ? '#cfac61'
+      : color.value
+)
 const { setColor } = useNativeSilk()
 const surface = useTemplateRef('surface')
 const maskId = useId()
@@ -80,7 +92,7 @@ watch(
   },
   { flush: 'post' }
 )
-type Target = (PaintRegion & { inkPath?: string }) | ArtworkPaintHit
+type Target = (PaintRegion & { inkPath?: string; zone?: CopperZone }) | ArtworkPaintHit
 const regionAt = computed(() =>
   createPaintRegions(props.board.layers[`${props.side}-silkscreen`] ?? [])
 )
@@ -93,6 +105,38 @@ watch(
     pointer.value = null
   }
 )
+type CopperTarget = Pick<CopperZone, 'side' | 'path'> & { zone?: CopperZone }
+const copperPaths = computed(() => props.board.layers[`${props.side}-copper`] ?? [])
+const fitsCopper = computed(() => createCopperWindowCheck(copperPaths.value))
+const copperTargets = computed(() => {
+  const side = props.side === 'back' ? 'back' : 'front'
+  const targets: CopperTarget[] = props.board.copperZones
+    ? props.board.copperZones
+        .filter((zone) => zone.side === side)
+        .map((zone) => ({ ...zone, zone }))
+    : copperPaths.value.filter(Boolean).map((path) => ({ side, path }))
+  return targets.map((target) => ({ target, shape: new Path2D(target.path) }))
+})
+const availableOpenings = computed(() => {
+  const geometry = props.board
+  const artwork = items.value.map((item) => ({ ...item }))
+  const cache = new Map<
+    CopperTarget,
+    { region: PaintRegion & { zone?: CopperZone }; shape: Path2D }[]
+  >()
+  return (target: CopperTarget) => {
+    if (!cache.has(target)) {
+      cache.set(
+        target,
+        zoneOpenings(geometry, artwork, target).map((region) => ({
+          region: { ...region, zone: target.zone },
+          shape: new Path2D(region.path)
+        }))
+      )
+    }
+    return cache.get(target)!
+  }
+})
 const geometry = computed(() => ({
   outline: new Path2D(props.board.outline),
   holes: new Path2D(props.board.holes),
@@ -122,98 +166,178 @@ const hit = (x: number, y: number, inverse: DOMMatrix) => {
         context!.isPointInPath(shape, point.x, point.y, 'evenodd')
       )
     : undefined
-  if (ink) {
-    if (material.value === 'enig') return createPaintRegions([ink.path])(point)
+  if (ink && material.value === 'ink') {
     return { path: ink.path, bounds: props.board.bounds, inkPath: ink.path }
   }
-  const cutout = artworkPaint?.hit(x, y)
-  if (cutout) return cutout
-  return props.silk ? regionAt.value(point) : undefined
+  if (!ink) {
+    const cutout = artworkPaint?.hit(x, y)
+    if (cutout) return cutout
+  }
+  const silkRegion = ink
+    ? createPaintRegions([ink.path])(point)
+    : props.silk
+      ? regionAt.value(point)
+      : undefined
+  if (material.value !== 'copper' || (silkRegion && fitsCopper.value(silkRegion.path)))
+    return silkRegion
+  const contains = (shape: Path2D) => context!.isPointInPath(shape, point.x, point.y, 'evenodd')
+  const target = copperTargets.value.find(({ shape }) => contains(shape))?.target
+  if (target) {
+    const opening = availableOpenings.value(target).find(({ shape }) => contains(shape))?.region
+    if (opening) return opening
+  }
+  return silkRegion
 }
+const artworkPaintProblem = (region: ArtworkPaintHit, item?: Artwork) => {
+  if (region.blocked) return region.blocked
+  if (!item) return
+  if (item.library) return 'Detach this linked composition in Library before painting its contents.'
+  if (item.gold) {
+    if (material.value === 'ink') return 'This layer is a metal opening.'
+    if (isArtworkLocked(items.value, item.id)) return 'This metal opening is locked.'
+    if (item.gold.copperOnly && material.value === 'enig')
+      return 'This layer already exposes existing copper.'
+    return
+  }
+  if (material.value !== 'copper' && isArtworkLocked(items.value, item.id))
+    return 'Unlock this artwork before painting it.'
+  if (item.appearance || (material.value !== 'ink' && (item.vector || item.text || item.drawing))) {
+    return 'Convert this editable artwork to SVG before painting it.'
+  }
+}
+
+const metalErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : 'This opening cannot be placed safely.'
+
+const prepareMetalOpening = (
+  region: Target,
+  board = props.board,
+  artwork = items.value,
+  side = props.side,
+  parentId = destination(side)
+): Artwork | undefined => {
+  const zone = 'zone' in region ? region.zone : undefined
+  const target = 'artworkId' in region ? artworkPaint!.goldRegion(region, surface.value!) : region
+  const copperMode = material.value === 'copper'
+  const copperOnly = copperMode && (Boolean(zone) || fitsCopper.value(target.path))
+  const name = copperOnly
+    ? zone?.net
+      ? `Exposed ${zone.net} copper`
+      : 'Exposed copper'
+    : copperMode
+      ? 'Copper'
+      : 'ENIG gold'
+  const source = paintRegionSource(target, paintColor.value, side)
+  if (new TextEncoder().encode(source).length > 2_000_000) {
+    throw new Error('This opening exceeds the 2 MB artwork limit. Use a smaller artwork window.')
+  }
+  if (artwork.some((item) => item.gold?.path === target.path && item.side === side)) return
+  if (!canAdd.value) throw new Error('This project already has 100 layers, folders, and graphics.')
+
+  const item: Artwork = {
+    id: crypto.randomUUID(),
+    name,
+    source,
+    side,
+    visible: true,
+    ...target.bounds,
+    rotation: 0,
+    parentId,
+    gold: {
+      path: target.path,
+      bounds: target.bounds,
+      ...(copperOnly ? { copperOnly: true } : copperMode ? { copperTone: true } : {}),
+      ...(zone ? { zoneId: zone.id } : {})
+    }
+  }
+  validateGoldRegions(board, [...artwork, item], side)
+  return item
+}
+
+const hoverCheck = computed(() => {
+  // Track geometry, layer visibility and placement while keeping the hover cache per board.
+  const artwork = items.value.map((item) => ({ ...item }))
+  const board = props.board
+  const side = props.side
+  const parent = destination(side)
+  const results = new Map<string, string | undefined>()
+  return (target: Target) => {
+    const key = 'key' in target ? target.key : target.path
+    if (!results.has(key)) {
+      const item =
+        'artworkId' in target
+          ? items.value.find((entry) => entry.id === target.artworkId)
+          : undefined
+      let problem = 'artworkId' in target ? artworkPaintProblem(target, item) : undefined
+      if (!problem && !item?.gold) {
+        try {
+          prepareMetalOpening(target, board, artwork, side, parent)
+        } catch (error) {
+          problem = metalErrorMessage(error)
+        }
+      }
+      results.set(key, problem)
+    }
+    return results.get(key)
+  }
+})
+
 let stroke: PaintStroke | undefined
 const fill = (region: Target, stroke: PaintStroke) => {
   const key = `${props.side}:${'key' in region ? region.key : (region.inkPath ?? region.path)}`
   if (!stroke || stroke.visited.has(key)) return
   stroke.visited.add(key)
+  const copperMode = material.value === 'copper'
   if ('artworkId' in region) {
     const item = items.value.find((item) => item.id === region.artworkId)
     if (
-      region.blocked ||
-      (item && (isArtworkLocked(items.value, item.id) || item.library || item.gold))
+      item?.gold &&
+      !item.gold.copperOnly &&
+      !item.library &&
+      !region.blocked &&
+      material.value !== 'ink' &&
+      !isArtworkLocked(items.value, item.id)
     ) {
-      emit(
-        'error',
-        region.blocked ??
-          (item?.library
-            ? 'Detach this linked composition in Library before painting its contents.'
-            : item?.gold
-              ? 'ENIG gold is a physical finish. Paint a color-ink region instead.'
-              : 'Unlock this artwork before painting it.')
-      )
+      const copperTone = material.value === 'copper'
+      if (Boolean(item.gold.copperTone) === copperTone) return
+      if (!stroke.changed) {
+        checkpoint()
+        stroke.changed = true
+      }
+      const previousLabel = copperTone ? 'ENIG gold' : 'Copper'
+      patchItems([
+        {
+          id: item.id,
+          patch: {
+            name: item.name === previousLabel ? (copperTone ? 'Copper' : 'ENIG gold') : item.name,
+            source: paintRegionSource(item.gold, paintColor.value, props.side),
+            gold: { ...item.gold, copperTone: copperTone ? true : undefined }
+          }
+        }
+      ])
+      emit('error', '')
       return
     }
-    if (item?.appearance || ((item?.vector || item?.text) && material.value === 'enig')) {
-      emit(
-        'error',
-        'Convert this editable artwork to SVG in its inspector before using Live Paint.'
-      )
+    const problem = artworkPaintProblem(region, item)
+    if (problem) {
+      emit('error', problem)
       return
     }
+    if (item?.gold?.copperOnly) return
   }
-  if (material.value === 'enig') {
-    if (
-      'artworkId' in region &&
-      items.value.find((item) => item.id === region.artworkId)?.drawing
-    ) {
-      emit('error', 'Convert this editable artwork to SVG before painting it with ENIG.')
-      return
-    }
-    let target: PaintRegion
+  if (material.value !== 'ink') {
     try {
-      target = 'artworkId' in region ? artworkPaint!.goldRegion(region, surface.value!) : region
+      const item = prepareMetalOpening(region)
+      if (!item) return
+      if (!stroke.changed) {
+        checkpoint()
+        stroke.changed = true
+      }
+      items.value.push(item)
+      emit('error', '')
     } catch (error) {
-      emit('error', error instanceof Error ? error.message : 'This shape cannot become ENIG.')
-      return
+      emit('error', metalErrorMessage(error))
     }
-    const { x, y, width, height } = target.bounds
-    const source = paintRegionSource(target, '#cfac61', props.side)
-    const existing = items.value.find(
-      (item) => item.gold?.path === target.path && item.side === props.side
-    )
-    if (existing) return
-    if (!canAdd.value) {
-      emit('error', 'This project already has 100 layers, folders, and graphics.')
-      return
-    }
-    const item = {
-      id: crypto.randomUUID(),
-      name: 'ENIG gold',
-      source,
-      side: props.side,
-      visible: true,
-      x,
-      y,
-      width,
-      height,
-      rotation: 0,
-      parentId: destination(props.side),
-      gold: { path: target.path, bounds: target.bounds }
-    }
-    try {
-      validateGoldRegions(props.board, [...items.value, item], props.side)
-    } catch (error) {
-      emit(
-        'error',
-        error instanceof Error ? error.message : 'This gold region cannot be placed safely.'
-      )
-      return
-    }
-    if (!stroke.changed) {
-      checkpoint()
-      stroke.changed = true
-    }
-    items.value.push(item)
-    emit('error', '')
     return
   }
   if ('artworkId' in region) {
@@ -374,6 +498,21 @@ const sampleAt = (x: number, y: number) => {
     return solidPaintColor(settings?.colors[ink.path] ?? settings?.baseColor ?? '#f4f1e8')
   }
 }
+const copperPointProblem = (point: DOMPoint) => {
+  if (!context) return
+  const contains = (path: Path2D) => context!.isPointInPath(path, point.x, point.y, 'evenodd')
+  if (!contains(geometry.value.outline) || contains(geometry.value.holes))
+    return 'This point is outside the board surface.'
+  if (geometry.value.pads.some(contains)) return 'This point is in an existing mask opening.'
+  if (copperTargets.value.some(({ shape }) => contains(shape)))
+    return 'There is not enough clearance here.'
+}
+
+const CUE_ERROR = '#ef4444'
+const hoverProblem = computed(() =>
+  hoverSurface.value === surfaceKey ? pointer.value?.problem : undefined
+)
+
 const refreshHover = () => {
   const cursor = pointer.value
   const matrix = surface.value?.getScreenCTM()
@@ -386,27 +525,33 @@ const refreshHover = () => {
   if (sampler.value) {
     hovered.value = undefined
     previewColor.value = sampleAt(cursor.x, cursor.y)
-    pointer.value = { ...cursor, valid: !!previewColor.value }
+    pointer.value = { ...cursor, valid: !!previewColor.value, problem: undefined }
     return
   }
-  hovered.value = hit(cursor.x, cursor.y, matrix.inverse())
-  if (
-    hovered.value &&
-    'artworkId' in hovered.value &&
-    !hovered.value.blocked &&
-    artworkHighlight.value
-  )
-    artworkPaint?.highlight(hovered.value, artworkHighlight.value, color.value)
-  previewColor.value = undefined
-  pointer.value = {
-    ...cursor,
-    valid:
-      !!hovered.value &&
-      !(
-        'artworkId' in hovered.value &&
-        (hovered.value.blocked || isArtworkLocked(items.value, hovered.value.artworkId))
-      )
+  const inverse = matrix.inverse()
+  const target = hit(cursor.x, cursor.y, inverse)
+  const problem =
+    material.value === 'copper'
+      ? target
+        ? hoverCheck.value(target)
+        : copperPointProblem(new DOMPoint(cursor.x, cursor.y).matrixTransform(inverse))
+      : undefined
+  hovered.value = target
+  if (target && 'artworkId' in target && !target.blocked && artworkHighlight.value) {
+    artworkPaint?.highlight(
+      target,
+      artworkHighlight.value,
+      problem ? CUE_ERROR : paintColor.value,
+      problem ? CUE_ERROR : undefined
+    )
   }
+  previewColor.value = undefined
+  const blocked =
+    target &&
+    'artworkId' in target &&
+    material.value !== 'copper' &&
+    (target.blocked || isArtworkLocked(items.value, target.artworkId))
+  pointer.value = { ...cursor, valid: !!target && !blocked && !problem, problem }
 }
 watch([color, material], refreshHover, { flush: 'post' })
 watch(
@@ -421,7 +566,7 @@ const move = (event: PointerEvent) => {
   const matrix = surface.value?.getScreenCTM()
   if (!matrix) return
   if (stroke && !(event.buttons & 1)) stop()
-  if (stroke && event.pointerId === stroke.id) {
+  if (stroke && event.pointerId === stroke.id && material.value !== 'copper') {
     // Sample along the sweep as well as event positions so fast movement can
     // reach narrow faces. One gesture owns one checkpoint, including re-entry.
     const steps = Math.min(
@@ -475,7 +620,14 @@ const start = (event: PointerEvent) => {
   }
   surface.value?.setPointerCapture(event.pointerId)
   move(event)
-  if (hovered.value && stroke) fill(hovered.value, stroke)
+  if (hoverProblem.value) emit('error', hoverProblem.value)
+  else if (hovered.value && stroke) fill(hovered.value, stroke)
+  else if (material.value === 'copper') {
+    emit(
+      'error',
+      'Click a filled copper region, or use an enclosed artwork shape backed by copper.'
+    )
+  }
 }
 const leave = () => {
   hovered.value = undefined
@@ -646,7 +798,7 @@ onBeforeUnmount(() => {
     >
       <path
         :d="hovered.path"
-        :fill="color"
+        :fill="hoverProblem ? CUE_ERROR : paintColor"
         fill-opacity="0.2"
         fill-rule="evenodd"
         stroke="#161b18"
@@ -656,7 +808,7 @@ onBeforeUnmount(() => {
       <path
         :d="hovered.path"
         fill="none"
-        stroke="#ff637e"
+        :stroke="hoverProblem ? CUE_ERROR : '#ff637e'"
         stroke-width="2"
         vector-effect="non-scaling-stroke"
       />

@@ -12,6 +12,7 @@ const project = {
 }
 const square = (x: number, y: number, size: number) => `M${x},${y} L${x + size},${y} L${x + size},${y + size} L${x},${y + size} Z`
 const gerber = '%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.500*%\nM02*\n'
+const withoutGerberFingerprint = (data: Uint8Array) => strFromU8(data).replace(/^%ADD\d+C,0\.01\d{2}\*%\n/gm, '')
 const manufacturing = {
   version: 1, side: 'front', silk: true, mask: '#202723', fabrication: false, artwork: [],
   board: { name: 'Paint test', bounds: { x: 0, y: 0, width: 20, height: 20 }, outline: square(0, 0, 20), holes: '',
@@ -321,4 +322,159 @@ test('front and mirrored back fills reach manufacturing ink with islands and pad
   })
   expect(ink.front).toEqual([[255, 212, 38, 255], [255, 255, 255, 255], [0, 0, 0, 0], [0, 0, 0, 0]])
   expect(ink.back).toEqual([[255, 212, 38, 255], [32, 39, 35, 255]])
+})
+
+test('Expose Existing Copper saves a mask-only artwork window and preserves the native copper', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-copper'] = [square(6, 6, 8)]
+  const nativeCopper = gerber.replace('M02*', 'D10*\nX0006000000Y-0006000000D03*\nM02*')
+  data.board.fabrication.files['fabrication/F_Cu.gbr'] = nativeCopper
+  await open(page, data)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  expect((await save(page)).artwork[0].gold).toMatchObject({ copperOnly: true, path: square(8, 8, 2) })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  expect((await save(page)).artwork).toHaveLength(0)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  expect(withoutGerberFingerprint(files['Gerber_TopLayer.GTL']!)).toContain(nativeCopper)
+  expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).toMatch(/G36\*[\s\S]*X0008000000Y-0008000000D0[12]\*[\s\S]*G37\*/)
+  expect(strFromU8(files['Gerber_BottomSolderMaskLayer.GBS']!)).not.toContain('G36*')
+})
+
+test('clicks an independent rear GND island with silkscreen hidden and exports only its rear mask', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.silk = false
+  const main = square(4, 4, 6)
+  const disconnected = square(14, 7, 3)
+  data.board.layers['back-copper'] = [main, disconnected]
+  const board = {
+    ...data.board,
+    copperZones: [{ id: 'rear-gnd', net: 'GND', side: 'back', path: `${main} ${disconnected}` }]
+  }
+  await open(page, { ...data, board })
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await paint(page, 15, 8)
+  const saved = await save(page)
+  expect(saved.artwork).toHaveLength(1)
+  expect(saved.artwork[0]).toMatchObject({ side: 'back', name: 'Exposed GND copper', gold: { copperOnly: true, zoneId: 'rear-gnd' } })
+  expect(saved.artwork[0].x).toBeGreaterThan(14)
+  expect(saved.artwork[0].width).toBeLessThan(3)
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  expect(strFromU8(files['Gerber_BottomSolderMaskLayer.GBS']!)).toContain('G36*')
+  expect(withoutGerberFingerprint(files['Gerber_BottomLayer.GBL']!)).toContain(gerber)
+  expect(strFromU8(files['Gerber_TopSolderMaskLayer.GTS']!)).not.toContain('G36*')
+})
+
+test('a reopened project can expose saved copper under a larger silkscreen outline', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-silkscreen'] = [`${square(4, 4, 12)} ${square(4.3, 4.3, 11.4)}`]
+  data.board.layers['front-copper'] = [square(7, 7, 4)]
+  data.board.layers['front-mask'] = []
+  await open(page, data)
+  const saved = await save(page)
+  expect(saved.board.layers['front-copper']).toEqual(data.board.layers['front-copper'])
+  await open(page, saved)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  await expect(page.getByRole('button', { name: 'Delete Exposed copper', exact: true })).toBeVisible()
+  const opening = (await save(page)).artwork[0]
+  expect(opening.gold.copperOnly).toBe(true)
+  expect(opening.x).toBeGreaterThan(7)
+  expect(opening.width).toBeLessThan(4)
+})
+
+test('Copper recolors existing ENIG artwork without removing its decorative copper', async ({ page }) => {
+  await open(page, manufacturing)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'ENIG gold', exact: true }).click()
+  await paint(page, 9, 9)
+  const original = (await save(page)).artwork[0]
+
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  const project = await save(page)
+  expect(project.artwork).toHaveLength(1)
+  expect(project.artwork[0]).toMatchObject({ id: original.id, gold: { ...original.gold, copperTone: true } })
+  expect(project.artwork[0].gold.copperOnly).toBeUndefined()
+  await expect(page.locator('path[fill="#bd7353"][pointer-events="none"]')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  expect((await save(page)).artwork[0].gold).toEqual(original.gold)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+
+  await open(page, await save(page))
+  await expect(page.locator('path[fill="#bd7353"][pointer-events="none"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  for (const name of ['Gerber_TopLayer.GTL', 'Gerber_TopSolderMaskLayer.GTS']) {
+    expect(strFromU8(files[name]!)).toContain('G36*')
+  }
+})
+
+test('Copper makes a decorative copper opening from locked SVG artwork in clear space', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-silkscreen'] = []
+  const artwork = {
+    id: 'locked-tooth', name: 'Tooth', side: 'front', visible: true, locked: true,
+    x: 8, y: 8, width: 2, height: 2, rotation: 0,
+    source: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="#ffffff"/></svg>'
+  }
+  await open(page, { ...data, artwork: [artwork] } as typeof project)
+  const before = (await save(page)).artwork[0]
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  const saved = await save(page)
+  expect(saved.artwork.find(item => item.id === artwork.id)).toEqual(before)
+  const opening = saved.artwork.find(item => item.gold)
+  expect(opening).toMatchObject({ name: 'Copper', gold: { copperTone: true } })
+  expect(opening.gold.copperOnly).toBeUndefined()
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  for (const name of ['Gerber_TopLayer.GTL', 'Gerber_TopSolderMaskLayer.GTS']) {
+    expect(strFromU8(files[name]!)).toContain('G36*')
+  }
+})
+
+test('Copper warns on hover when a shape crosses copper and clears the warning over a valid region', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-copper'] = [square(8, 8, 5)]
+  data.board.layers['front-silkscreen'] = [square(6, 9, 4), square(15, 14, 2)]
+  await open(page, data)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+
+  const warning = page.locator('[data-copper-hover-warning]')
+  const invalid = await point(page, 7, 10)
+  await page.mouse.move(invalid.x, invalid.y)
+  await expect(warning).toContainText('of existing copper')
+  await expect(page.locator('path[stroke="#ef4444"]')).toBeVisible()
+  await page.mouse.click(invalid.x, invalid.y)
+  expect((await save(page)).artwork).toHaveLength(0)
+
+  const pad = await point(page, 3, 3)
+  await page.mouse.move(pad.x, pad.y)
+  await expect(warning).toContainText('existing mask opening')
+
+  const valid = await point(page, 16, 15)
+  await page.mouse.move(valid.x, valid.y)
+  await expect(warning).toHaveCount(0)
+  await expect(page.locator('path[stroke="#ef4444"]')).toHaveCount(0)
+  await page.mouse.click(valid.x, valid.y)
+  expect((await save(page)).artwork).toHaveLength(1)
 })

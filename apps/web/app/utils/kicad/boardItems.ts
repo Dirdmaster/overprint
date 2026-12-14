@@ -44,6 +44,7 @@ export const collectBoardItems = (board: SExpr, geometry: BoardGeometry) => {
     else geometry.warn('Blind and buried via drills are omitted from the surface preview.')
     for (const [side, name] of [['F', 'front'], ['B', 'back']] as const) {
       if (!declared.includes(`${side}.Cu`)) continue
+      if (!through) geometry.addBlindDrills(name, [circle(origin, drill)])
       geometry.addLayer(`${side}.Cu`, [circle(origin, radius)])
       const tenting = child(node, 'tenting'), value = atom(child(tenting, name)) || atom(child(child(setup, 'tenting'), name))
       // Resolve saved board defaults before falling back for older files without tenting settings.

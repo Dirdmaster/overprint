@@ -117,12 +117,26 @@ test('rejects outline gaps beyond 0.01 mm and ambiguous nearby joins', () => {
 test('reads saved zone fills, never substitutes the unfilled boundary, and reports project-only via settings', () => {
   const board = extractKicadBoard(simple(`
     (zone (layer "F.Cu") (polygon (pts (xy 0 0) (xy 20 0) (xy 20 10))))
-    (zone (layer "B.Cu") (filled_polygon (layer "B.Cu") (pts (xy 2 2) (xy 5 2) (xy 5 5) (xy 2 5))))
+    (zone (net "GND") (uuid "back-gnd") (layer "B.Cu") (filled_polygon (layer "B.Cu") (pts (xy 2 2) (xy 5 2) (xy 5 5) (xy 2 5))))
     (via (at 10 5) (size 1) (drill 0.5) (layers "F.Cu" "B.Cu"))`), 'zones.kicad_pcb')
   assert.ok(board.browserImport!.warnings.some(w => w.includes('Unfilled zones')))
   assert.ok(board.browserImport!.warnings.some(w => w.includes('tenting')))
   assert.equal(board.layers['front-mask']!.length, 0)
   assert.equal(board.layers['back-copper']!.length, 2)
+  assert.equal(board.copperZones?.length, 1)
+  assert.deepEqual(board.copperZones?.map(({ id, net, side }) => ({ id, net, side })), [
+    { id: 'back-gnd', net: 'GND', side: 'back' }
+  ])
+})
+
+test('retains a blind via drill only on the exposed outer side for clearance checks', () => {
+  const board = extractKicadBoard(simple(`
+    (via blind (at 8 5) (size 1) (drill 0.4) (layers "F.Cu" "In1.Cu"))
+    (via blind (at 12 5) (size 1) (drill 0.4) (layers "In1.Cu" "In2.Cu"))
+  `), 'blind-vias.kicad_pcb')
+  assert.equal(board.holes, '')
+  assert.equal(board.layers['front-blind-drill']?.length, 1)
+  assert.equal(board.layers['back-blind-drill'], undefined)
 })
 
 test('rejects malformed, oversized, unsupported and incomplete boards rather than displaying partial geometry', () => {
