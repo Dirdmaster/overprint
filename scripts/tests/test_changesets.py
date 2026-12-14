@@ -33,6 +33,10 @@ class ChangesetsTests(unittest.TestCase):
             'name': 'Overprint', 'versions': [{'version': '0.1.12', 'status': 'development'}]})
         self.write_json('packages/editor/package.json', {
             'name': '@overprint/editor', 'version': '0.2.0'})
+        self.write_json('packages/backplane/package.json', {
+            'name': '@overprint/backplane', 'private': True, 'version': '0.1.0'})
+        (self.root / 'packages/backplane/Cargo.toml').write_text(
+            '[package]\nname = \"overprint-backplane\"\nversion = \"0.1.0\"\n')
         self.write_json('.changeset/config.json', json.loads((ROOT / '.changeset/config.json').read_text()))
         (self.root / '.changeset/README.md').write_text('Changeset notes\n')
         (self.root / 'node_modules').symlink_to(ROOT / 'node_modules', target_is_directory=True)
@@ -92,6 +96,15 @@ class ChangesetsTests(unittest.TestCase):
         self.changeset({'@overprint/editor': 'patch'})
         self.assertCountEqual(self.release_pr_files(), [
             '.changeset/fix-import.md', 'packages/editor/CHANGELOG.md', 'packages/editor/package.json'])
+
+    def test_release_pr_stages_backplane_cargo_and_workspace_versions(self):
+        self.changeset({'@overprint/backplane': 'patch'})
+        self.assertCountEqual(self.release_pr_files(), [
+            '.changeset/fix-import.md', 'packages/backplane/CHANGELOG.md',
+            'packages/backplane/Cargo.toml', 'packages/backplane/package.json'])
+        self.assertEqual(self.read_json('packages/backplane/package.json')['version'], '0.1.1')
+        self.assertIn('version = "0.1.1"', (self.root / 'packages/backplane/Cargo.toml').read_text())
+        self.assertEqual(self.read_json('packages/editor/package.json')['version'], '0.2.0')
 
     def test_empty_changeset_keeps_the_release_pr_worktree_clean(self):
         self.changeset({})

@@ -1,12 +1,19 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { cargoPackageVersion, syncBackplaneCargoVersion } from './backplane-version.mjs'
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`)
 const webPath = 'apps/web/package.json'
 const pluginPath = 'packages/kicad/package.json'
 const metadataPath = 'packages/kicad/metadata.json'
+const backplanePath = 'packages/backplane/package.json'
+const cargoPath = 'packages/backplane/Cargo.toml'
+const beforeBackplane = existsSync(backplanePath) ? readJson(backplanePath) : null
+if (beforeBackplane && cargoPackageVersion(readFileSync(cargoPath, 'utf8')) !== beforeBackplane.version) {
+  throw new Error('Backplane workspace and Cargo versions must agree before versioning')
+}
 const beforeWeb = readJson(webPath)
 const beforePlugin = readJson(pluginPath)
 const metadata = readJson(metadataPath)
@@ -49,6 +56,8 @@ if (plugin.version !== beforePlugin.version) {
   metadata.versions[0].version = plugin.version
   writeJson(metadataPath, metadata)
 }
+
+if (beforeBackplane) syncBackplaneCargoVersion(cargoPath, readJson(backplanePath).version)
 
 // Update workspace versions in bun.lock without running application lifecycle scripts.
 execFileSync('bun', ['install', '--lockfile-only', '--ignore-scripts'], { stdio: 'inherit' })
