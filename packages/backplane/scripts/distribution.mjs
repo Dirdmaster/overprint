@@ -33,6 +33,7 @@ async function resourcePaths(root) {
   for (const folder of ['assets', 'native', 'skills']) {
     for (const entry of await readdir(join(root, folder), { withFileTypes: true })) {
       const path = `${folder}/${entry.name}`
+      if (folder === 'native' && entry.name === '__pycache__' && entry.isDirectory()) continue
       if (!entry.isFile()) throw new Error(`Resources must be regular files: ${path}`)
       if (!contentTypes[extname(path)] && entry.name !== 'LICENSE') throw new Error(`Unexpected package resource: ${path}`)
       paths.push(path)
