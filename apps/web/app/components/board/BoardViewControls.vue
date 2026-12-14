@@ -95,7 +95,7 @@ const modelSummary = computed(() =>
   </details>
   <div
     class="grid gap-1 p-2"
-    :class="modelView ? 'grid-cols-2' : 'grid-cols-3'"
+    :class="modelView ? 'grid-cols-2' : 'grid-cols-[repeat(3,minmax(0,1fr))_2.25rem]'"
     role="group"
     v-if="showBoardSide"
     aria-label="Board side"
@@ -113,7 +113,7 @@ const modelSummary = computed(() =>
       v-for="value in ['front', 'back']"
       :key="value"
       :aria-pressed="side === value && (modelView || !showBoth)"
-      class="h-9 rounded-md px-5 text-xs font-medium"
+      class="h-9 rounded-md px-2 text-xs font-medium"
       :class="
         side === value && (modelView || !showBoth)
           ? 'bg-accent text-on-accent'
@@ -123,20 +123,17 @@ const modelSummary = computed(() =>
     >
       {{ value === 'front' ? 'Front' : 'Back' }}
     </button>
-  </div>
-  <div
-    v-if="showBoardSide && !modelView"
-    class="px-2 pb-2"
-  >
     <button
+      v-if="!modelView"
       type="button"
-      class="inspector-button flex w-full items-center justify-center gap-2 text-xs"
-      :class="{ 'bg-accent! text-on-accent!': showCopperPlanes }"
+      class="flex size-9 items-center justify-center rounded-md"
+      :class="showCopperPlanes ? 'bg-accent text-on-accent' : 'bg-soft text-muted hover:text-ink'"
+      aria-label="Copper planes"
       :aria-pressed="showCopperPlanes"
+      title="Copper planes"
       @click="showCopperPlanes = !showCopperPlanes"
     >
       <Layers class="size-4" />
-      Copper planes
     </button>
   </div>
 </template>
