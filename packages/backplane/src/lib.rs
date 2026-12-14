@@ -7,6 +7,7 @@ pub mod commands;
 pub mod fonts;
 pub mod host;
 pub mod native;
+pub mod observe;
 pub mod resources;
 pub mod storage;
 pub mod sync;
