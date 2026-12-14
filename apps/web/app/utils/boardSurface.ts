@@ -40,7 +40,7 @@ export const boardSurface = async (board: BoardPackage, artwork: Artwork[], side
   context.restore()
   for (const { item, visible } of artworkRows(artwork, side, true)) {
     if (visible && item.gold) {
-      context.fillStyle = item.gold.copperOnly ? COPPER_PREVIEW_COLOR : '#cfac61'
+      context.fillStyle = item.gold.copperOnly || item.gold.copperTone ? COPPER_PREVIEW_COLOR : '#cfac61'
       context.fill(new Path2D(goldPath(goldItemRings(item))), 'evenodd')
     }
   }

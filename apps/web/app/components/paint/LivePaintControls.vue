@@ -229,7 +229,7 @@ const pick = () => {
     >
       {{
         material === 'copper'
-          ? 'Click a filled copper zone or an enclosed shape backed by copper.'
+          ? 'Click a copper zone, a shape backed by copper, or an existing ENIG layer.'
           : 'Create an opening for an ENIG finish. Clearances are checked before placing gold.'
       }}
     </p>

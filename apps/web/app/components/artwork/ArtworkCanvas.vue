@@ -172,7 +172,7 @@ onBeforeUnmount(() => window.removeEventListener('blur', finish))
     :transform="`rotate(${item.rotation} ${item.x + item.width / 2} ${item.y + item.height / 2})`"
   >
     <image
-      v-if="!interactive && !item.gold?.copperOnly"
+      v-if="!interactive && !(item.gold?.copperOnly || item.gold?.copperTone)"
       v-bind="svgImageAttributes(item, side)"
       pointer-events="none"
     />
@@ -215,7 +215,7 @@ onBeforeUnmount(() => window.removeEventListener('blur', finish))
   </g>
   <template v-if="!interactive">
     <path
-      v-for="item in visible.filter((item) => item.gold?.copperOnly)"
+      v-for="item in visible.filter((item) => item.gold?.copperOnly || item.gold?.copperTone)"
       :key="item.id"
       :d="goldPath(goldItemRings(item))"
       :fill="COPPER_PREVIEW_COLOR"

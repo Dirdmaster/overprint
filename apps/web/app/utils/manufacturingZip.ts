@@ -180,7 +180,7 @@ export const makeManufacturingZip = async (project: Composition, panelInk?: Pane
   // silkscreen can print over the composition as a separate black layer.
   for (const [side, name] of [['front', 'F_Silkscreen'], ['back', 'B_Silkscreen']]) {
     const openings = artworkRows(project.artwork, side!, true).filter(({ item, visible }) => visible && item.gold)
-    const openingName = openings.some(({ item }) => item.gold?.copperOnly) ? 'copper' : 'ENIG'
+    const openingName = openings.some(({ item }) => item.gold?.copperOnly || item.gold?.copperTone) ? 'copper' : 'ENIG'
     const nativePaths = project.board.layers[`${side}-silkscreen`] ?? []
     if (!project.silk || openings.length || nativePaths.some(path => path.trim()) || hasNativeSilkEdits(nativePaths, project.artwork, side!)) {
       const reason = project.silk

@@ -196,6 +196,34 @@ const fill = (region: Target, stroke: PaintStroke) => {
   if ('artworkId' in region) {
     const item = items.value.find((item) => item.id === region.artworkId)
     if (
+      item?.gold &&
+      !item.gold.copperOnly &&
+      !item.library &&
+      !region.blocked &&
+      material.value !== 'ink' &&
+      !isArtworkLocked(items.value, item.id)
+    ) {
+      const copperTone = material.value === 'copper'
+      if (Boolean(item.gold.copperTone) === copperTone) return
+      if (!stroke.changed) {
+        checkpoint()
+        stroke.changed = true
+      }
+      const previousLabel = copperTone ? 'ENIG gold' : 'Copper'
+      patchItems([
+        {
+          id: item.id,
+          patch: {
+            name: item.name === previousLabel ? (copperTone ? 'Copper' : 'ENIG gold') : item.name,
+            source: paintRegionSource(item.gold, paintColor.value, props.side),
+            gold: { ...item.gold, copperTone: copperTone ? true : undefined }
+          }
+        }
+      ])
+      emit('error', '')
+      return
+    }
+    if (
       region.blocked ||
       (item && (isArtworkLocked(items.value, item.id) || item.library || item.gold))
     ) {
@@ -205,7 +233,7 @@ const fill = (region: Target, stroke: PaintStroke) => {
           (item?.library
             ? 'Detach this linked composition in Library before painting its contents.'
             : item?.gold
-              ? 'ENIG gold is a physical finish. Paint a color-ink region instead.'
+              ? 'This layer is a metal opening. Click an ink region to change its ink color.'
               : 'Unlock this artwork before painting it.')
       )
       return

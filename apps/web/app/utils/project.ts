@@ -49,7 +49,7 @@ export const parseProject = async (text: string): Promise<Composition> => {
     if (item.collapsed !== undefined && typeof item.collapsed !== 'boolean') throw new Error('Invalid layer state.')
     if (item.gold !== undefined) {
       const gold = item.gold
-      if (item.kind || !gold || (gold.copperOnly !== undefined && gold.copperOnly !== true) || (gold.zoneId !== undefined && (!gold.copperOnly || typeof gold.zoneId !== 'string' || gold.zoneId.length === 0 || gold.zoneId.length > 128)) || !path(gold.path) || !gold.bounds || !['x', 'y', 'width', 'height'].every(key => numeric(gold.bounds[key])) || gold.bounds.width <= 0 || gold.bounds.height <= 0 || !item.source.includes('data-overprint-fill="true"')) throw new Error('Invalid copper opening artwork.')
+      if (item.kind || !gold || (gold.copperOnly !== undefined && gold.copperOnly !== true) || (gold.copperTone !== undefined && gold.copperTone !== true) || (gold.zoneId !== undefined && (!gold.copperOnly || typeof gold.zoneId !== 'string' || gold.zoneId.length === 0 || gold.zoneId.length > 128)) || !path(gold.path) || !gold.bounds || !['x', 'y', 'width', 'height'].every(key => numeric(gold.bounds[key])) || gold.bounds.width <= 0 || gold.bounds.height <= 0 || !item.source.includes('data-overprint-fill="true"')) throw new Error('Invalid copper opening artwork.')
     }
     if (item.locked !== undefined && typeof item.locked !== 'boolean') throw new Error('Invalid layer lock state.')
     if (item.nativeSilk !== undefined) {

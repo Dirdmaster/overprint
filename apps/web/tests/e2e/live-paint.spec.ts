@@ -393,3 +393,33 @@ test('a reopened project can expose saved copper under a larger silkscreen outli
   expect(opening.x).toBeGreaterThan(7)
   expect(opening.width).toBeLessThan(4)
 })
+
+test('Copper recolors existing ENIG artwork without removing its decorative copper', async ({ page }) => {
+  await open(page, manufacturing)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'ENIG gold', exact: true }).click()
+  await paint(page, 9, 9)
+  const original = (await save(page)).artwork[0]
+
+  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  const project = await save(page)
+  expect(project.artwork).toHaveLength(1)
+  expect(project.artwork[0]).toMatchObject({ id: original.id, gold: { ...original.gold, copperTone: true } })
+  expect(project.artwork[0].gold.copperOnly).toBeUndefined()
+  await expect(page.locator('path[fill="#bd7353"][pointer-events="none"]')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  expect((await save(page)).artwork[0].gold).toEqual(original.gold)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+
+  await open(page, await save(page))
+  await expect(page.locator('path[fill="#bd7353"][pointer-events="none"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  for (const name of ['Gerber_TopLayer.GTL', 'Gerber_TopSolderMaskLayer.GTS']) {
+    expect(strFromU8(files[name]!)).toContain('G36*')
+  }
+})
