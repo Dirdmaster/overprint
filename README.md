@@ -72,6 +72,7 @@ Run `bun run dev` instead of `bun start` for development. Bun manages dependenci
 
 - [Contributing](CONTRIBUTING.md): setup, checks and pull requests.
 - [Codebase guide](docs/codebase.md): where things live and how they fit together.
+- [Backplane package](docs/backplane-package.md): versioned Rust integration and release qualification.
 - [Hosting](docs/hosting.md): standalone and Cloudflare Pages.
 - [DevOps](docs/devops.md): CI, deployment and releases.
 
