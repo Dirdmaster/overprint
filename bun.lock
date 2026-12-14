@@ -72,6 +72,8 @@
       "version": "0.1.0",
       "devDependencies": {
         "@overprint/editor": "workspace:*",
+        "@vue/compiler-dom": "3.5.42",
+        "es-module-lexer": "2.3.2",
       },
     },
     "packages/editor": {

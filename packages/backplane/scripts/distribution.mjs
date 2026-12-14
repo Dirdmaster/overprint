@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { readFile, readdir, lstat, writeFile } from 'node:fs/promises'
 import { join, extname } from 'node:path'
+import { init, parse as parseModule } from 'es-module-lexer'
+import { parse as parseHtml } from '@vue/compiler-dom'
 
 export const HOST_PROTOCOL = 1
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -81,12 +83,36 @@ export async function verifyDistribution(root) {
   if (await readFile(join(root, 'resources.rs'), 'utf8') !== embeddingTable(manifest.resources)) throw new Error('Generated Rust resource table differs from the manifest. Rebuild before packaging.')
   const routes = new Set(manifest.resources.filter(resource => resource.route).map(resource => resource.route))
   if (!routes.has('/overprint-pane/editor.js')) throw new Error('The distribution is missing its prebuilt editor. Run the producer build.')
-  for (const resource of manifest.resources.filter(resource => resource.path.endsWith('.js'))) {
+  await init
+  const assertReference = (reference, resource) => {
+    const resolved = new URL(reference, 'https://silk-package.invalid' + resource.route)
+    if (resolved.origin !== 'https://silk-package.invalid' || (!routes.has(resolved.pathname) && resolved.pathname !== '/overprint-pane/theme.css')) throw new Error(`Missing editor resource ${reference}, referenced by ${resource.path}`)
+  }
+  const checkModule = (source, resource) => {
+    const [imports] = parseModule(source)
+    for (const dependency of imports) {
+      if (dependency.n !== undefined) assertReference(dependency.n, resource)
+    }
+  }
+  for (const resource of manifest.resources.filter(resource => resource.route && /\.(?:js|html)$/.test(resource.path))) {
     const source = await readFile(join(root, resource.path), 'utf8')
-    // Bundled editor imports are inlined. Bridge modules use explicit same-directory imports.
-    for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)['"]\.\/([^'"]+)['"]/g)) {
-      const imported = `/overprint-pane/${match[1]}`
-      if (!routes.has(imported)) throw new Error(`Missing editor module ${imported}, imported by ${resource.path}`)
+    if (resource.path.endsWith('.js')) checkModule(source, resource)
+    else {
+      const visit = node => {
+        if (node.type === 1) {
+          const attribute = name => node.props.find(prop => prop.type === 6 && prop.name === name)?.value?.content
+          if (node.tag === 'script') {
+            const src = attribute('src')
+            if (src) assertReference(src, resource)
+            else if (attribute('type') === 'module') checkModule(node.children.filter(child => child.type === 2).map(child => child.content).join(''), resource)
+          }
+          if (node.tag === 'link' && /(?:^|\s)(?:stylesheet|modulepreload|preload|icon|manifest)(?:\s|$)/i.test(attribute('rel') || '')) {
+            const href = attribute('href'); if (href) assertReference(href, resource)
+          }
+        }
+        for (const child of node.children || []) visit(child)
+      }
+      visit(parseHtml(source))
     }
   }
   return manifest

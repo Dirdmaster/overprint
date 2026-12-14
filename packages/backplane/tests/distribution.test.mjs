@@ -73,7 +73,30 @@ test('native Python bytecode caches do not enter the release inventory', async t
 test('missing transitive editor modules cannot enter a release', async t => {
   const path = await fixture(t)
   await writeFile(join(path, 'assets/pane.js'), 'import {missing} from "./missing.js";')
-  await assert.rejects(writeManifest(path, '0.1.0'), /Missing editor module/)
+  await assert.rejects(writeManifest(path, '0.1.0'), /Missing editor resource/)
+})
+
+for (const source of ["import './missing.js';", "import('./missing.js');"]) test(`missing ${source} dependency refuses packaging`, async t => {
+  const path = await fixture(t)
+  await writeFile(join(path, 'assets/pane.js'), source)
+  await assert.rejects(writeManifest(path, '0.1.0'), /Missing editor resource/)
+})
+
+for (const html of [
+  '<script type="module" src="./missing.js"></script>',
+  '<script type="module">import "./missing.js";</script>',
+  '<link rel="stylesheet" href="./missing.css">',
+  '<link rel="modulepreload" href="./missing.js">',
+]) test(`missing HTML resource ${html} refuses packaging`, async t => {
+  const path = await fixture(t)
+  await writeFile(join(path, 'assets/index.html'), html)
+  await assert.rejects(writeManifest(path, '0.1.0'), /Missing editor resource/)
+})
+
+test('module parsing ignores import examples in comments and string literals', async t => {
+  const path = await fixture(t)
+  await writeFile(join(path, 'assets/pane.js'), `// import './not-a-module.js';\nconst example = "import('./not-a-module.js')";`)
+  await writeManifest(path, '0.1.0')
 })
 
 test('fonts, credential-shaped literals and private paths are refused', () => {

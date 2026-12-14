@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cp, mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { cp, mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, relative } from 'node:path'
@@ -12,7 +12,8 @@ for (const selection of ['environment', 'config']) test(`packaging uses Cargo's 
   const scratch = await mkdtemp(join(tmpdir(), 'overprint-package-target-'))
   t.after(() => rm(scratch, { recursive: true, force: true }))
   const root = join(scratch, 'producer'), actual = join(scratch, 'actual-target'), output = join(scratch, 'output')
-  await cp(producer, root, { recursive: true, filter: path => !['target', '__pycache__'].some(segment => relative(producer, path).split(/[\\/]/).includes(segment)) })
+  await cp(producer, root, { recursive: true, filter: path => !['target', '__pycache__', 'node_modules'].some(segment => relative(producer, path).split(/[\\/]/).includes(segment)) })
+  await symlink(resolve(producer, '../../node_modules'), join(root, 'node_modules'), 'junction')
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   const name = `overprint-backplane-${version}.crate`
   const stale = join(root, 'target/package', name), staleBytes = Buffer.from('stale archive: this must never be distributed')
