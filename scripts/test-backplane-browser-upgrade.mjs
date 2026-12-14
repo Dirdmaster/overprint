@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const [directoryArg] = process.argv.slice(2);
@@ -21,7 +21,11 @@ async function releaseIn(folder) {
   const resources = new Map();
   for (const resource of manifest.resources) {
     if (!resource.route) continue;
-    const bytes = await readFile(join(root, resource.path));
+    const file = resolve(root, resource.path);
+    assert.ok(file.startsWith(root + sep), 'Resource stays within its extracted package');
+    assert.match(resource.route, /^\/overprint-pane\/(?:[-\w.]+)?$/, 'Only packaged editor paths are served');
+    assert.ok(!resources.has(resource.route), 'Package resource routes are unique');
+    const bytes = await readFile(file);
     assert.equal(hash(bytes), resource.sha256, `Packed resource checksum: ${resource.path}`);
     resources.set(resource.route, { ...resource, bytes });
   }

@@ -7,7 +7,7 @@ description = "Versioned Silk artwork integration for Backplane with a prebuilt 
 license = "MIT"
 repository = "https://github.com/Dirdmaster/overprint"
 readme = "README.md"
-include = ["src/**/*.rs", "tests/core.rs", "assets/*", "native/*.py", "native/manifest.json", "native/LICENSE", "native/README.md", "skills/overprint.md", "manifest.json", "resources.rs", "LICENSE", "LICENSE.backplane", "README.md", "Cargo.toml", "Cargo.lock"]
+include = ["src/**/*.rs", "tests/*.rs", "assets/*", "native/*.py", "native/manifest.json", "native/LICENSE", "native/README.md", "skills/overprint.md", "manifest.json", "resources.rs", "LICENSE", "LICENSE.backplane", "README.md", "Cargo.toml", "Cargo.lock"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -50,3 +50,7 @@ jobs:
         run: bun run --cwd packages/backplane package --skip-build
       - name: Verify a dependency-only upgrade between two packaged versions
         run: node scripts/test-backplane-upgrade.mjs packages/backplane/target/distribution/*.crate "$RUNNER_TEMP/backplane-upgrade" --fetch
+      - name: Install Chromium for packed editor compatibility checks
+        run: bunx --no-install playwright install --with-deps chromium
+      - name: Restore frozen artwork through both packed editor versions
+        run: node scripts/test-backplane-browser-upgrade.mjs "$RUNNER_TEMP/backplane-upgrade"
