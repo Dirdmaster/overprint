@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLivePaint } from '../../composables/artwork/useLivePaint'
 import { useArtwork } from '../../composables/artwork/useArtwork'
 import { useCanvasView } from '../../composables/canvas/useCanvasView'
 import { useMarqueeSelection } from '../../composables/canvas/useMarqueeSelection'
@@ -27,7 +28,7 @@ const editorRoot = editorState.root
 onMounted(() => {
   if (editorState.globalShortcuts) editorRoot.value?.focus({ preventScroll: true })
 })
-const { modelView, showBoth, zoom, pan } = useCanvasView()
+const { modelView, showBoth, showCopperPlanes, zoom, pan } = useCanvasView()
 const modelPreview = useTemplateRef('modelPreview')
 const props = withDefaults(
   defineProps<{ board: BoardPackage; canvasOnly?: boolean; ui?: EditorPresentation }>(),
@@ -125,6 +126,21 @@ const removeModels = () => {
   modelView.value = false
 }
 const { active, selected: selectedTool, holdingMiddle } = useCanvasTools()
+const { material } = useLivePaint()
+let copperPlanesBeforePaint = showCopperPlanes.value
+watch(
+  () => active.value === 'paint' && material.value === 'copper',
+  (paintingCopper) => {
+    if (paintingCopper) {
+      copperPlanesBeforePaint = showCopperPlanes.value
+      showCopperPlanes.value = true
+    } else {
+      showCopperPlanes.value = copperPlanesBeforePaint
+    }
+  },
+  { immediate: true }
+)
+
 const marquee = useMarqueeSelection()
 watch(active, marquee.cancel)
 const fit = () => {

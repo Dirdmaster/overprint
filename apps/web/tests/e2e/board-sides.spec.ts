@@ -42,5 +42,12 @@ for (const width of [1440, 390]) {
     await expect(copperPlanes).toHaveAttribute('aria-pressed', 'false')
     await expect(page.locator('[data-copper-plane-overlay]')).toHaveCount(0)
     await expect(back.locator('[data-artwork-layer] image')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+    await page.getByRole('button', { name: 'Copper', exact: true }).click()
+    await expect(copperPlanes).toHaveAttribute('aria-pressed', 'true')
+    await expect(back.locator('[data-copper-plane-overlay] path')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Select (V)', exact: true }).click()
+    await expect(copperPlanes).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('[data-copper-plane-overlay]')).toHaveCount(0)
   })
 }
