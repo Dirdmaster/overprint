@@ -6,9 +6,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, readdir, writeFile, symlink, copyFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const [archiveArg, outputArg] = process.argv.slice(2);
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { fetch: { type: 'boolean', default: false } } });
+if (positionals.length > 2) throw new Error('Supply one archive and at most one output directory.');
+const [archiveArg, outputArg] = positionals;
 if (!archiveArg) throw new Error('Usage: node scripts/test-backplane-upgrade.mjs <release.crate> [scratch-directory] [--fetch]');
 const archive = resolve(archiveArg);
 const output = resolve(outputArg || join(root, '.scratch/backplane-upgrade', new Date().toISOString().replace(/[:.]/g, '-')));
@@ -46,7 +49,7 @@ assert.equal(firstEntries.length, 1, 'Cargo archive has one root');
 const packageRoot = join(first, firstEntries[0]);
 const manifestPath = join(packageRoot, 'Cargo.toml');
 // CI may prepare all target-platform dependency archives before the offline proof.
-if (process.argv.includes('--fetch')) execFileSync('cargo', ['fetch', '--locked', '--manifest-path', manifestPath], { cwd: packageRoot, stdio: 'inherit' });
+if (values.fetch) execFileSync('cargo', ['fetch', '--locked', '--manifest-path', manifestPath], { cwd: packageRoot, stdio: 'inherit' });
 const manifest = await readFile(manifestPath, 'utf8');
 const version = manifest.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
 assert.match(version || '', /^\d+\.\d+\.\d+$/);
