@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Layers } from '@lucide/vue'
 import { useCanvasView } from '../../composables/canvas/useCanvasView'
-const { showBoth, fit } = useCanvasView()
+const { showBoth, showCopperPlanes, fit } = useCanvasView()
 import type { BoardModels } from '../../utils/boardModels'
 
 const props = withDefaults(
@@ -121,6 +122,21 @@ const modelSummary = computed(() =>
       @click="focusSide(value)"
     >
       {{ value === 'front' ? 'Front' : 'Back' }}
+    </button>
+  </div>
+  <div
+    v-if="showBoardSide && !modelView"
+    class="px-2 pb-2"
+  >
+    <button
+      type="button"
+      class="inspector-button flex w-full items-center justify-center gap-2 text-xs"
+      :class="{ 'bg-accent! text-on-accent!': showCopperPlanes }"
+      :aria-pressed="showCopperPlanes"
+      @click="showCopperPlanes = !showCopperPlanes"
+    >
+      <Layers class="size-4" />
+      Copper planes
     </button>
   </div>
 </template>
