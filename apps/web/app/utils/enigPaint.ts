@@ -161,7 +161,7 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
   for (const item of gold) {
     const copperOnly = item.gold?.copperOnly
     const zoneId = item.gold?.zoneId
-    const material = copperOnly ? 'Exposed copper' : 'ENIG'
+    const material = copperOnly ? 'Exposed copper' : item.gold?.copperTone ? 'Copper' : 'ENIG'
     const rings = goldItemRings(item)
     const polygons = goldContours(rings)
     if (polygons.length !== 1 || !polygons[0]?.outer.length) {
@@ -189,7 +189,7 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
       throw new Error(`Exposed copper layer “${item.name}” must sit over existing copper with at least ${COPPER_MARGIN_MM} mm of copper around it.`)
     }
     if (!copperOnly && !exposeExisting && nearbyCopper.length) {
-      throw new Error(`ENIG layer “${item.name}” is within ${CLEARANCE_MM} mm of existing copper. Paint wholly over one continuous copper region or in clear space.`)
+      throw new Error(`${material} layer “${item.name}” is within ${CLEARANCE_MM} mm of existing copper. Paint wholly over one continuous copper region or in clear space.`)
     }
     placed.push(...contours)
     const solid = solidGoldRegions(polygons)

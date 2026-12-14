@@ -126,7 +126,7 @@ const pick = () => {
       <button
         class="flex h-8 items-center justify-center gap-1 rounded-md"
         :class="material === 'copper' ? 'bg-surface text-ink shadow-sm' : 'text-muted'"
-        aria-label="Expose Existing Copper"
+        aria-label="Copper"
         :aria-pressed="material === 'copper'"
         @click="chooseMaterial('copper')"
       >
@@ -229,7 +229,7 @@ const pick = () => {
     >
       {{
         material === 'copper'
-          ? 'Click a copper zone, a shape backed by copper, or an existing ENIG layer.'
+          ? 'Click a copper zone or an enclosed shape to expose copper. Copper can add an isolated shape in clear areas.'
           : 'Create an opening for an ENIG finish. Clearances are checked before placing gold.'
       }}
     </p>

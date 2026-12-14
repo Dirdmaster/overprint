@@ -331,7 +331,7 @@ test('Expose Existing Copper saves a mask-only artwork window and preserves the 
   data.board.fabrication.files['fabrication/F_Cu.gbr'] = nativeCopper
   await open(page, data)
   await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
-  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
   await paint(page, 9, 9)
   expect((await save(page)).artwork[0].gold).toMatchObject({ copperOnly: true, path: square(8, 8, 2) })
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -359,7 +359,7 @@ test('clicks an independent rear GND island with silkscreen hidden and exports o
   await open(page, { ...data, board })
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
-  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
   await paint(page, 15, 8)
   const saved = await save(page)
   expect(saved.artwork).toHaveLength(1)
@@ -385,7 +385,7 @@ test('a reopened project can expose saved copper under a larger silkscreen outli
   expect(saved.board.layers['front-copper']).toEqual(data.board.layers['front-copper'])
   await open(page, saved)
   await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
-  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
   await paint(page, 9, 9)
   await expect(page.getByRole('button', { name: 'Delete Exposed copper', exact: true })).toBeVisible()
   const opening = (await save(page)).artwork[0]
@@ -401,7 +401,7 @@ test('Copper recolors existing ENIG artwork without removing its decorative copp
   await paint(page, 9, 9)
   const original = (await save(page)).artwork[0]
 
-  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
   await paint(page, 9, 9)
   const project = await save(page)
   expect(project.artwork).toHaveLength(1)
@@ -415,6 +415,33 @@ test('Copper recolors existing ENIG artwork without removing its decorative copp
 
   await open(page, await save(page))
   await expect(page.locator('path[fill="#bd7353"][pointer-events="none"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  for (const name of ['Gerber_TopLayer.GTL', 'Gerber_TopSolderMaskLayer.GTS']) {
+    expect(strFromU8(files[name]!)).toContain('G36*')
+  }
+})
+
+test('Copper makes a decorative copper opening from locked SVG artwork in clear space', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-silkscreen'] = []
+  const artwork = {
+    id: 'locked-tooth', name: 'Tooth', side: 'front', visible: true, locked: true,
+    x: 8, y: 8, width: 2, height: 2, rotation: 0,
+    source: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="#ffffff"/></svg>'
+  }
+  await open(page, { ...data, artwork: [artwork] } as typeof project)
+  const before = (await save(page)).artwork[0]
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  const saved = await save(page)
+  expect(saved.artwork.find(item => item.id === artwork.id)).toEqual(before)
+  const opening = saved.artwork.find(item => item.gold)
+  expect(opening).toMatchObject({ name: 'Copper', gold: { copperTone: true } })
+  expect(opening.gold.copperOnly).toBeUndefined()
   await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()

@@ -206,7 +206,7 @@ test('a filled KiCad ground zone opens the plotted mask without changing the plo
   }
   const before = await downloadZip()
   await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
-  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
   const point = await board.locator('[data-board-side="front"] [data-board-coordinates]').evaluate(g => {
     const { x, y } = new DOMPoint(55, 29).matrixTransform((g as SVGGraphicsElement).getScreenCTM()!)
     return { x, y }

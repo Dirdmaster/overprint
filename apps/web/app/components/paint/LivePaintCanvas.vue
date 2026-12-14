@@ -193,6 +193,7 @@ const fill = (region: Target, stroke: PaintStroke) => {
   const key = `${props.side}:${'key' in region ? region.key : (region.inkPath ?? region.path)}`
   if (!stroke || stroke.visited.has(key)) return
   stroke.visited.add(key)
+  const copperMode = material.value === 'copper'
   if ('artworkId' in region) {
     const item = items.value.find((item) => item.id === region.artworkId)
     if (
@@ -225,7 +226,8 @@ const fill = (region: Target, stroke: PaintStroke) => {
     }
     if (
       region.blocked ||
-      (item && (isArtworkLocked(items.value, item.id) || item.library || item.gold))
+      (item &&
+        ((!copperMode && isArtworkLocked(items.value, item.id)) || item.library || item.gold))
     ) {
       emit(
         'error',
@@ -247,13 +249,7 @@ const fill = (region: Target, stroke: PaintStroke) => {
     }
   }
   if (material.value !== 'ink') {
-    const copperOnly = material.value === 'copper'
     const zone = 'zone' in region ? region.zone : undefined
-    const name = copperOnly
-      ? zone?.net
-        ? `Exposed ${zone.net} copper`
-        : 'Exposed copper'
-      : 'ENIG gold'
     if (
       'artworkId' in region &&
       items.value.find((item) => item.id === region.artworkId)?.drawing
@@ -271,6 +267,14 @@ const fill = (region: Target, stroke: PaintStroke) => {
       )
       return
     }
+    const copperOnly = copperMode && (Boolean(zone) || fitsCopper.value(target.path))
+    const name = copperOnly
+      ? zone?.net
+        ? `Exposed ${zone.net} copper`
+        : 'Exposed copper'
+      : copperMode
+        ? 'Copper'
+        : 'ENIG gold'
     const { x, y, width, height } = target.bounds
     const source = paintRegionSource(target, paintColor.value, props.side)
     if (new TextEncoder().encode(source).length > 2_000_000) {
@@ -300,7 +304,11 @@ const fill = (region: Target, stroke: PaintStroke) => {
       gold: {
         path: target.path,
         bounds: target.bounds,
-        ...(copperOnly ? { copperOnly: true as const } : {}),
+        ...(copperOnly
+          ? { copperOnly: true as const }
+          : copperMode
+            ? { copperTone: true as const }
+            : {}),
         ...(zone ? { zoneId: zone.id } : {})
       }
     }
@@ -503,15 +511,15 @@ const refreshHover = () => {
   )
     artworkPaint?.highlight(hovered.value, artworkHighlight.value, paintColor.value)
   previewColor.value = undefined
-  pointer.value = {
-    ...cursor,
-    valid:
-      !!hovered.value &&
-      !(
-        'artworkId' in hovered.value &&
-        (hovered.value.blocked || isArtworkLocked(items.value, hovered.value.artworkId))
-      )
-  }
+  const target = hovered.value
+  const blocked =
+    target &&
+    'artworkId' in target &&
+    (target.blocked ||
+      (isArtworkLocked(items.value, target.artworkId) &&
+        (material.value !== 'copper' ||
+          items.value.find((item) => item.id === target.artworkId)?.gold)))
+  pointer.value = { ...cursor, valid: !!target && !blocked }
 }
 watch([color, material], refreshHover, { flush: 'post' })
 watch(
