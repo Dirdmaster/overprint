@@ -175,3 +175,48 @@ test('a PCB without drilled holes exports with the real browser plotter', async 
   const [panel] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download ZIP', exact: true }).click()])
   expect(unzipSync(readFileSync((await panel.path())!))['Gerber_BoardOutlineLayer.GKO']).toBeDefined()
 })
+
+test('a filled KiCad ground zone opens the plotted mask without changing the plotted copper', async ({ page }) => {
+  test.setTimeout(90000)
+  await noGenerationService(page)
+  const zone = `
+    (zone (net "GND") (layer "F.Cu") (uuid "0d2597b0-d4be-4400-ab32-a0f4c4e23a10")
+      (hatch edge 0.5) (connect_pads (clearance 0.5)) (min_thickness 0.25)
+      (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+      (polygon (pts (xy 47 24) (xy 62 24) (xy 62 34) (xy 47 34)))
+      (filled_polygon (layer "F.Cu") (pts (xy 47 24) (xy 62 24) (xy 62 34) (xy 47 34))))`
+  const source = readFileSync(fixture, 'utf8').replace(/\)\s*$/, `${zone}\n)`)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import PCB', exact: true }).click()
+  await page.getByLabel('Choose board export').setInputFiles({
+    name: 'ground-pour.kicad_pcb', mimeType: 'text/plain', buffer: Buffer.from(source)
+  })
+  const board = page.getByRole('img', { name: 'ground-pour front board preview', exact: true })
+  await expect(board).toBeVisible()
+  const downloadZip = async () => {
+    await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+    ])
+    const files = unzipSync(readFileSync((await download.path())!))
+    await page.keyboard.press('Escape')
+    return files
+  }
+  const before = await downloadZip()
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  const point = await board.locator('[data-board-side="front"] [data-board-coordinates]').evaluate(g => {
+    const { x, y } = new DOMPoint(55, 29).matrixTransform((g as SVGGraphicsElement).getScreenCTM()!)
+    return { x, y }
+  })
+  await page.mouse.click(point.x, point.y)
+  await expect(page.getByRole('button', { name: 'Delete Exposed GND copper', exact: true })).toBeVisible()
+  const after = await downloadZip()
+  const gerber = (file: Uint8Array) => Buffer.from(file).toString()
+    .replace(/^(?:G04 EasyEDA|G04 Created by KiCad|%TF\.CreationDate,|%ADD\d+C,0\.01\d{2}\*%)[^\n]*\n/gm, '')
+  expect(gerber(after['Gerber_TopLayer.GTL']!)).toEqual(gerber(before['Gerber_TopLayer.GTL']!))
+  const regions = (file: Uint8Array) => gerber(file).match(/^G36\*$/gm)?.length ?? 0
+  expect(regions(after['Gerber_TopSolderMaskLayer.GTS']!)).toBe(regions(before['Gerber_TopSolderMaskLayer.GTS']!) + 1)
+})
