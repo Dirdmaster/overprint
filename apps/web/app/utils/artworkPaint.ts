@@ -190,13 +190,13 @@ export const createArtworkPaint = (host: SVGGElement, artwork: Artwork[], side: 
     if (!(right > x && bottom > y)) throw new Error('This shape has no ENIG area.')
     return { path: goldPath(rings), bounds: { x, y, width: right - x, height: bottom - y } }
   }
-  const highlight = (target: ArtworkPaintHit, overlay: SVGGElement, color: string) => {
+  const highlight = (target: ArtworkPaintHit, overlay: SVGGElement, color: string, strokeColor = '#ff637e') => {
     overlay.replaceChildren()
     const node = entries.find(entry => entry.item.id === target.artworkId)?.nodes[target.index]
     const matrix = node?.getScreenCTM(), parent = overlay.getScreenCTM()
     if (!node || !matrix || !parent) return
     const transform = parent.inverse().multiply(matrix)
-    for (const [stroke, width] of [['#161b18', '4'], ['#ff637e', '2']]) {
+    for (const [stroke, width] of [['#161b18', '4'], [strokeColor, '2']]) {
       const clone = node.cloneNode(false) as SVGGeometryElement
       clone.removeAttribute('id'); clone.removeAttribute('class')
       // getScreenCTM may return legacy SVGMatrix, whose toString() is not SVG.

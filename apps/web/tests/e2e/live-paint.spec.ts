@@ -450,3 +450,31 @@ test('Copper makes a decorative copper opening from locked SVG artwork in clear 
     expect(strFromU8(files[name]!)).toContain('G36*')
   }
 })
+
+test('Copper warns on hover when a shape crosses copper and clears the warning over a valid region', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-copper'] = [square(8, 8, 5)]
+  data.board.layers['front-silkscreen'] = [square(6, 9, 4), square(15, 14, 2)]
+  await open(page, data)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+
+  const warning = page.locator('[data-copper-hover-warning]')
+  const invalid = await point(page, 7, 10)
+  await page.mouse.move(invalid.x, invalid.y)
+  await expect(warning).toContainText('of existing copper')
+  await expect(page.locator('path[stroke="#ef4444"]')).toBeVisible()
+  await page.mouse.click(invalid.x, invalid.y)
+  expect((await save(page)).artwork).toHaveLength(0)
+
+  const pad = await point(page, 3, 3)
+  await page.mouse.move(pad.x, pad.y)
+  await expect(warning).toContainText('existing mask opening')
+
+  const valid = await point(page, 16, 15)
+  await page.mouse.move(valid.x, valid.y)
+  await expect(warning).toHaveCount(0)
+  await expect(page.locator('path[stroke="#ef4444"]')).toHaveCount(0)
+  await page.mouse.click(valid.x, valid.y)
+  expect((await save(page)).artwork).toHaveLength(1)
+})

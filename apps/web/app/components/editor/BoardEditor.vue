@@ -129,7 +129,7 @@ const { active, selected: selectedTool, holdingMiddle } = useCanvasTools()
 const { material } = useLivePaint()
 let copperPlanesBeforePaint = showCopperPlanes.value
 watch(
-  () => active.value === 'paint' && material.value === 'copper',
+  () => selectedTool.value === 'paint' && material.value === 'copper' && !modelView.value,
   (paintingCopper) => {
     if (paintingCopper) {
       copperPlanesBeforePaint = showCopperPlanes.value
