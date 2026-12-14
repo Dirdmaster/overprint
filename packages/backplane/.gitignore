@@ -1,0 +1,10 @@
+/target/
+/assets/editor.js
+/assets/notices.txt
+/manifest.json
+/Cargo.lock
+/resources.rs
+/native/exporter.py
+/native/fabrication.py
+/native/models.py
+/native/manifest.json
