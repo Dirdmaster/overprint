@@ -1,0 +1,16 @@
+{
+  "tool": "kicad_tools",
+  "ver": "v0.3.0",
+  "hash": "sha256:404ce50426c3a6f2e7f5a94ec5b85aec8c869b0385f54c22dc0613fd0b484c1b",
+  "builtAt": "2026-11-11T11:56:45.103Z",
+  "files": {
+    "kicad_tools.wasm": "sha256:ffaa3432d83ef706d0db3dc345ddbb227af55e7c6bc82994b7ba13cbe1872ea4",
+    "kicad_tools.js": "sha256:d5f8bc1486deb2d732a0aeb2fda0d9f319e7a4191630988c5e928932383443e0"
+  },
+  "source": {
+    "repository": "https://github.com/PCBJam/pcbjam",
+    "revision": "9a0824841628329e152f59d9d27d95ccc0dfb53c",
+    "tag": "v0.3.0",
+    "kicadRevision": "9257c4b29fdd655bb72575b8ef08c1d5594bd45d"
+  }
+}

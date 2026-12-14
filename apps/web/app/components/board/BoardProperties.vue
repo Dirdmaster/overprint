@@ -17,8 +17,8 @@ const presets = [
 </script>
 
 <template>
-  <section class="px-4 pb-8 pt-4">
-    <h2 class="mb-5 font-medium">Properties</h2>
+  <section class="border-b border-line p-4">
+    <h2 class="mb-5 font-medium">Board</h2>
     <p class="mb-1.5 text-muted">Board geometry</p>
     <h3 class="truncate text-sm font-medium">{{ board.name }}</h3>
     <div
@@ -41,9 +41,14 @@ const presets = [
       role="note"
       aria-label="PCB file import"
     >
-      <p>
-        Imported locally from a KiCad PCB. Embedded STEP and static WRL models can appear in 3D.
-        Native Gerbers and drills are required for manufacturing export.
+      <p>Imported from a KiCad PCB. Embedded STEP and static WRL models can appear in 3D.</p>
+      <p v-if="board.fabrication">Native Gerbers and drill files are available.</p>
+      <p v-else-if="board.pcbSource">
+        The original PCB is saved with this project. Manufacturing files are generated when you
+        export.
+      </p>
+      <p v-else>
+        Select the original PCB using Review PCB file update to make this older project exportable.
       </p>
       <details v-if="board.browserImport.warnings.length">
         <summary class="cursor-pointer">

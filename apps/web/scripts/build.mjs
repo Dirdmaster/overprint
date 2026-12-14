@@ -9,6 +9,7 @@ for (const [command, args] of [
   [process.execPath, ['scripts/copy-plugin.mjs']],
   [process.execPath, ['scripts/copy-model-converter.mjs']],
   [process.execPath, ['scripts/copy-panel-cam.mjs']],
+  [process.execPath, ['scripts/copy-kicad-wasm.mjs']],
   [process.execPath, ['scripts/copy-integrations.mjs']],
   ['nuxt', ['build']],
 ]) {

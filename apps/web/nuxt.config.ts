@@ -17,6 +17,10 @@ export default defineNuxtConfig({
   components: [{ path: '~/components', pathPrefix: false }],
   css: ['~/assets/css/main.css', '@fontsource/inter/400.css', '@fontsource/inter/500.css', '@fontsource/inter/600.css'],
   vite: {
+    server: { headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+    } },
     plugins: [tailwindcss()],
     // Worker-only dependencies must be ready before the first PCB drop;
     // late discovery otherwise reloads the editor and interrupts extraction.
@@ -24,7 +28,15 @@ export default defineNuxtConfig({
     worker: { format: 'es' },
   },
   devtools: { enabled: false },
+  routeRules: { '/**': { headers: {
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+  } } },
   nitro: {
+    serverAssets: [
+      { baseName: 'kikit', pattern: '*.py', dir: fileURLToPath(new URL('./native/kikit', import.meta.url)) },
+      { baseName: 'panelGeometry', pattern: 'panel_cam.py', dir: fileURLToPath(new URL('./app/utils/panel', import.meta.url)) },
+    ],
     ...(target ? { output: { dir: fileURLToPath(new URL(`./.output/${target}`, import.meta.url)) } } : {}),
     ...(target === 'cloudflare' ? {
       entry: fileURLToPath(new URL('./server/cloudflare.ts', import.meta.url)),
@@ -32,6 +44,10 @@ export default defineNuxtConfig({
     } : {}),
   },
   runtimeConfig: {
+    kicadCli: '',
+    kikitPython: '',
+    kikitTrustedOrigin: '',
+    kikitLocalDev: !target && process.env.OVERPRINT_LOCAL_DEV === '1',
     googleFontsApiKey: '',
     public: {
       sourceDownload: existsSync(new URL('./public/downloads/overprint-source.zip', import.meta.url)),

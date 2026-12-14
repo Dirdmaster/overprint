@@ -1,11 +1,14 @@
+import { svgImageUrl } from './svgImage'
 import { zipSync, strToU8, strFromU8 } from 'fflate'
 import ClipperLib from 'clipper-lib'
+import { ensureFabrication } from './ensureFabrication'
 import { artworkRows } from './artwork'
 import type { Composition } from './project'
 import type { Fabrication } from './fabrication'
 import type { BoardPackage } from './boardPackage'
 import { validateFabrication } from './fabrication'
 import { encryptColorSvg } from './colorEnvelope'
+import { createPrintReport } from './preflight'
 import { colorRegistration } from './colorRegistration'
 import { jlcFabricationFilename, withJlcColorHeader } from './gerberCompatibility'
 import { nativeSilkInks, hasNativeSilkEdits } from './nativeSilk'
@@ -45,7 +48,7 @@ const paintInk = async (ctx: CanvasRenderingContext2D, placement: InkPlacement, 
   }
   for (const { item, visible } of artworkRows(project.artwork, side, true)) {
     if (!visible || item.kind || item.gold) continue
-    const image = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.source)}`)
+    const image = await loadImage(svgImageUrl(item.source))
     ctx.save()
     const cx = item.x + item.width / 2, cy = item.y + item.height / 2
     ctx.translate(cx, cy); ctx.rotate(item.rotation * Math.PI / 180)
@@ -125,16 +128,19 @@ export const placedPath = (path: string, { x, y, rotation }: Pick<InkPlacement, 
   }))))
 }
 
-type PanelInk = { placements: InkPlacement[]; biteHoles: string }
+type PanelInk = { placements: InkPlacement[]; biteHoles: string; warnings?: string[] }
 
 export const panelInkPreview = async (board: BoardPackage, { placements, biteHoles }: PanelInk, side: string) => {
   const dpi = Math.min(1200, 25.4 * 1200 / Math.max(board.bounds.width, board.bounds.height))
   return (await renderInk(board, placements, side, board.bounds, dpi, biteHoles)).source
 }
 
-export const makeManufacturingZip = async (project: Composition, panelInk?: PanelInk) => {
+export const makeManufacturingZip = async (project: Composition, panelInk?: PanelInk, signal?: AbortSignal) => {
+  signal?.throwIfAborted()
+  if (!panelInk) project = await ensureFabrication(project, signal)
   const fabrication = panelInk ? validateFabrication(project.board.fabrication) : prepareFabrication(project)
   const files: Record<string, Uint8Array> = Object.fromEntries(Object.entries(fabrication.files).map(([name, text]) => [name.slice(12), strToU8(text)]))
+  if (panelInk?.warnings?.length) files['PANEL_WARNINGS.txt'] = strToU8('Panel review findings (advisory)\n\n' + panelInk.warnings.map(warning => '- ' + warning).join('\n') + '\n')
   const placements = panelInk?.placements ?? [{ project, x: 0, y: 0, rotation: 0 }]
   const { x, y, width: w, height: h } = project.board.bounds
   const registration = colorRegistration(project.board)
@@ -188,6 +194,7 @@ export const makeManufacturingZip = async (project: Composition, panelInk?: Pane
     }
   }
   const date = new Date()
+  files['overprint-print-review.json'] = strToU8(JSON.stringify(await createPrintReport(project), null, 2))
   const named = Object.entries(files).map(([name, bytes]) => {
     const gerber = name.endsWith('.gbr')
     const text = gerber || name.endsWith('.drl') ? strFromU8(bytes) : ''
@@ -202,6 +209,5 @@ export const makeManufacturingZip = async (project: Composition, panelInk?: Pane
   const zip = zipSync(Object.fromEntries(named.map(({ name, jlcName, bytes }) => [
     counts.get(jlcName) === 1 ? jlcName : name, bytes,
   ])))
-  if (zip.byteLength > 20_000_000) throw new Error('The generated ZIP exceeds the 20 MB upload limit.')
   return new Blob([new Uint8Array(zip)], { type: 'application/zip' })
 }

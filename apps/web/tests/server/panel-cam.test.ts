@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { loadPyodide } from 'pyodide'
-import { assertPanelSize } from '../../app/utils/panel/panelLayout.ts'
+import { assertPanelSize, layoutPanel, placedBounds } from '../../app/utils/panel/panelLayout.ts'
 
 test('browser CAM preserves fabrication geometry and rejects unsafe inputs', { timeout: 30_000 }, async () => {
   const vendor = new URL('../../vendor/panel-cam/', import.meta.url)
@@ -23,4 +23,13 @@ test('browser CAM preserves fabrication geometry and rejects unsafe inputs', { t
 test('panel color size is checked before starting the fabrication worker', () => {
   assert.doesNotThrow(() => assertPanelSize({ x: 0, y: 0, width: 100, height: 100 }))
   assert.throws(() => assertPanelSize({ x: 0, y: 0, width: 600, height: 300 }), /exceeds 256 megapixels/)
+})
+
+
+test('V-cut layouts reserve compact 2 mm sacrificial strips between scored board edges', () => {
+  const sources = [{ bounds: { x: 10, y: 20, width: 25, height: 44 }, quantity: 4 }]
+  const layout = layoutPanel(sources, { columns: 2, gap: 2.5, separation: 'vcuts', frame: 'none' })
+  const rectangles = layout.map(p => placedBounds(sources[0]!.bounds, p))
+  assert.equal(rectangles[1]!.x - rectangles[0]!.x - rectangles[0]!.width, 2)
+  assert.equal(rectangles[2]!.y - rectangles[0]!.y - rectangles[0]!.height, 2)
 })

@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { makeManufacturingZip } from '~/utils/manufacturingZip'
+import type { Composition } from '~/utils/project'
+
 // Own the layout here so editor-only drop events stay with the page's dialogs.
 definePageMeta({ layout: false })
-const { board, openBoard } = useComposition()
+const { board, openBoard, side, silk, maskColor, components } = useComposition()
+const { items } = useArtwork()
 const {
   initialized,
   status,
@@ -24,6 +28,32 @@ const showProjects = async () => {
 }
 const importer = useTemplateRef('importer')
 const jlcExport = useTemplateRef('jlcExport')
+const showJlcExport = () => {
+  const currentBoard = board.value
+  if (!currentBoard) return
+  jlcExport.value?.show({
+    filename: `${currentBoard.name}-jlcpcb.zip`,
+    prepareZip: async (signal) => {
+      if (!currentBoard.fabrication && !currentBoard.pcbSource) {
+        throw new Error(
+          'Select the original PCB using Review PCB file update before exporting this older project.'
+        )
+      }
+      const snapshot = JSON.parse(
+        JSON.stringify({
+          version: 1,
+          board: currentBoard,
+          artwork: items.value,
+          side: side.value,
+          silk: silk.value,
+          mask: maskColor.value,
+          fabrication: components.value
+        })
+      ) as Composition
+      return makeManufacturingZip(snapshot, undefined, signal)
+    }
+  })
+}
 const syncDialog = useTemplateRef('syncDialog')
 const projectPicker = useTemplateRef('projectPicker')
 const replacement = useTemplateRef('replacement')
@@ -84,7 +114,7 @@ onMounted(() => {
       @import="openImport()"
       @save="download"
       @open-project="openProject"
-      @send="jlcExport?.show()"
+      @send="showJlcExport"
       :syncing="syncDialog?.syncBusy"
       :sync-succeeded="syncDialog?.syncSucceeded"
       :sync-error="syncDialog?.syncError"

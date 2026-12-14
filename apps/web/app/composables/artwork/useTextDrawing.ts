@@ -12,7 +12,7 @@ export const useTextDrawing = () => {
   let alive = true, generation = 0
   const cancelEdit = () => { generation++; lastEdit = undefined; committedItem.value = undefined }
   onScopeDispose(() => { alive = false; generation++ })
-  const addText = async (definition: TextDefinition, side: string, x: number, y: number, beforeCommit?: () => void) => {
+  const addText = async (definition: TextDefinition, side: string, x: number, y: number, beforeCommit?: () => void, select = true) => {
     if (!['front', 'back'].includes(side) || ![x, y].every(n => Number.isFinite(n) && Math.abs(n) <= 10000)) throw new Error('Invalid text placement.')
     const currentBoard = board.value, operation = ++generation
     const parentId = artwork.destination(side)
@@ -23,7 +23,7 @@ export const useTextDrawing = () => {
     const id = crypto.randomUUID()
     artwork.checkpoint()
     artwork.items.value.push({ id, name: 'Text', side, x, y, rotation: 0, visible: true, parentId: artwork.items.value.some(item => item.id === parentId && item.kind && item.side === side) ? parentId : undefined, ...rendered })
-    artwork.selection.value = id
+    if (select) artwork.selection.value = id
     return id
   }
   const editText = async (id: string, patch: Partial<TextDefinition>, group?: object, beforeCommit?: () => void) => {

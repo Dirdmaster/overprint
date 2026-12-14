@@ -23,7 +23,7 @@ test('shortcuts work within a host keyboard boundary without leaking or editing 
   await page.keyboard.press('k')
   await expect(editor.getByRole('button', { name: 'Live paint (K)' })).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('v')
-  await expect(editor.getByRole('button', { name: 'Select (V / M)' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(editor.getByRole('button', { name: 'Select (V)' })).toHaveAttribute('aria-pressed', 'true')
   expect(await page.evaluate(() => (window as any).leaked)).toBe(0)
   expect(await page.evaluate(() => (window as any).controllers[1].getDocument().artwork.length)).toBe(0)
   await page.getByRole('textbox', { name: 'Host input' }).fill('keep me')

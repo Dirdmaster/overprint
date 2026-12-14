@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const fixture = 'tests/fixtures/browser-import.kicad_pcb'
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/kicad', route => route.fulfill({ json: { available: false } }))
+})
+
 test('drops a raw KiCad PCB without a plugin or upload, shows both sides and restores the project', async ({ page }) => {
   const uploads: string[] = []
   page.on('request', request => { if (request.method() === 'POST') uploads.push(request.url()) })
@@ -14,6 +18,7 @@ test('drops a raw KiCad PCB without a plugin or upload, shows both sides and res
   }, readFileSync(fixture, 'utf8'))
   await page.getByRole('main').dispatchEvent('drop', { dataTransfer: transfer })
   await expect(page.getByRole('img', { name: 'browser-import front board preview' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Board', exact: true }).click()
   await expect(page.getByLabel('60 × 40 mm')).toBeVisible()
   await expect(page.getByRole('note', { name: 'PCB file import' })).toBeVisible()
   await page.screenshot({ path: 'test-results/kicad-file-desktop.png' })
@@ -23,6 +28,7 @@ test('drops a raw KiCad PCB without a plugin or upload, shows both sides and res
   await expect(page.getByRole('status')).toContainText('All changes saved')
   await page.reload()
   await expect(page.getByRole('img', { name: 'browser-import back board preview' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Board', exact: true }).click()
   await expect(page.getByRole('note', { name: 'PCB file import' })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: 'test-results/kicad-file-mobile.png', fullPage: true })

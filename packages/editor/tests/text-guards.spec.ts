@@ -36,12 +36,13 @@ for (const operation of ['add', 'edit']) for (const interrupt of ['abort', 'edit
   expect(result.document.side).toBe('front')
 })
 
-test('text can be placed on the back without changing the viewed side', async ({ page }) => {
+test('host text and SVG can be placed on the back without changing the viewed side', async ({ page }) => {
   await routeGeist(page)
   await page.goto('/tests/index.html')
   const document = await page.evaluate(async () => {
     const editor = (window as any).controllers[0]
     await editor.addText({ type: 'text', font: 'google-fonts-v1', weight: 400, google: { family: 'Geist', variant: 'regular', version: 'v1', id: '9'.repeat(64) }, content: 'Back', size: 4, align: 'left', letterSpacing: 0, lineHeight: 1.2, fill: '#ffffff' }, 1, 2, { side: 'back' })
+    await editor.addGraphicAt(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10H0z" fill="#ff6600"/></svg>'], "back.svg"), {name:"Back SVG",side:"back",x:5,y:5,width:5,height:5})
     return editor.getDocument()
   })
   expect(document.side).toBe('front')

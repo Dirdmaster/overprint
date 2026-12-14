@@ -142,7 +142,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
     getDocument() {
       live()
       return copy({ version: 1, board: c.board.value!, artwork: a.items.value, side: c.side.value,
-        silk: c.silk.value, mask: c.maskColor.value, fabrication: c.components.value, placement: c.placement.value })
+        silk: c.silk.value, mask: c.maskColor.value, fabrication: c.components.value, palette: c.palette.value, placement: c.placement.value })
     },
     subscribe(listener) { live(); listeners.add(listener); return () => { listeners.delete(listener) } },
     async loadBoard(file) {
@@ -168,7 +168,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       const parsed = await parseProject(JSON.stringify(document))
       if (!session.alive.value || generation !== nextGeneration || options.signal?.aborted) return false
       request?.abort(); session.guides.pending.value = undefined; session.guides.drawing.value = false; a.reset(); c.board.value = parsed.board; a.items.value = parsed.artwork
-      c.side.value = parsed.side; c.silk.value = parsed.silk; c.maskColor.value = parsed.mask; c.components.value = parsed.fabrication; c.placement.value = parsed.placement ?? defaultPlacement()
+      c.side.value = parsed.side; c.silk.value = parsed.silk; c.maskColor.value = parsed.mask; c.components.value = parsed.fabrication; c.placement.value = parsed.placement ?? defaultPlacement(); c.palette.value = parsed.palette ?? []
       return true
     },
     async addGraphic(file) {
@@ -205,7 +205,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
       const id = crypto.randomUUID()
       a.checkpoint()
       a.items.value.push({ id, name, side, x, y, width, height, source: imported.source, rotation: 0, visible: true })
-      a.selection.value = id
+      if (side === c.side.value) a.selection.value = id
       return id
     },
     async replaceGraphic(id, file, { signal, deadline } = {}) {
@@ -277,7 +277,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
         if (revision !== current) throw new Error('The document changed while outlining text. Inspect it and retry.')
       }
       guard()
-      return session.textDrawing.addText(drawing, side, x, y, guard)
+      return session.textDrawing.addText(drawing, side, x, y, guard, side === c.side.value)
     },
     editText(id, patch, { signal, deadline } = {}) {
       live()
@@ -303,7 +303,7 @@ export const createEditor = (board: BoardPackage, options: EditorOptions = {}): 
     session.view.pan.value = { x: 0, y: 0 }
   }, { flush: 'sync' }))
   sessions.set(controller, session)
-  session.scope.run(() => watch([a.items, c.board, c.side, c.silk, c.maskColor, c.components, c.placement], () => {
+  session.scope.run(() => watch([a.items, c.board, c.side, c.silk, c.maskColor, c.components, c.placement, c.palette], () => {
     revision++
     for (const listener of listeners) listener()
   }, { deep: true, flush: 'sync' }))

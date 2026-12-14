@@ -1,6 +1,6 @@
 import { parseProject, type Composition } from '../project'
 import { openWorkspaceDatabase, type WorkspaceProjectRecord } from '../workspaceStore'
-import { layoutPanel, MAX_PANEL_COPIES, MAX_PANEL_DESIGNS, ROTATIONS, type PanelPlacement } from './panelLayout'
+import { PANEL_FRAMES, type PanelFrame, PANEL_ENGINES, type PanelEngine, SEPARATION_MODES, FIDUCIAL_SIDES, layoutPanel, MAX_PANEL_COPIES, MAX_PANEL_DESIGNS, ROTATIONS, validPanelTabs, validRoutingRadius, validRailWidth, validTabEdges, type SeparationMode, type FiducialSide, type PanelPlacement, type PanelTabs } from './panelLayout'
 
 export const MAX_SAVED_PANELS = 100
 const MAX_PANEL_BYTES = 80_000_000
@@ -16,6 +16,15 @@ export type PanelRecord = {
   rows: number
   columns: number
   gap: number
+  engine?: PanelEngine
+  frame?: PanelFrame
+  padToMinimum?: boolean
+  kikitTabCount?: number
+  railWidth?: number
+  separation?: SeparationMode
+  routingRadius?: number
+  fiducialSide?: FiducialSide
+  tabs?: PanelTabs
   stackupConfirmed: boolean
   designs: PinnedDesign[]
   placements: PanelPlacement[]
@@ -35,6 +44,15 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
   if (!panel || panel.version !== 1 || !identifier(panel.id) || !identifier(panel.name) ||
       !positiveInteger(panel.revision) || !Number.isSafeInteger(panel.updatedAt) || panel.updatedAt < 0 ||
       !positiveInteger(panel.rows) || panel.rows > MAX_PANEL_COPIES || typeof panel.stackupConfirmed !== 'boolean' ||
+      (panel.frame !== undefined && !PANEL_FRAMES.includes(panel.frame)) ||
+      (panel.padToMinimum !== undefined && typeof panel.padToMinimum !== 'boolean') ||
+      (panel.kikitTabCount !== undefined && (!Number.isInteger(panel.kikitTabCount) || panel.kikitTabCount < 1 || panel.kikitTabCount > 4)) ||
+      (panel.engine !== undefined && !PANEL_ENGINES.includes(panel.engine)) ||
+      (panel.separation !== undefined && !SEPARATION_MODES.includes(panel.separation)) ||
+      (panel.railWidth !== undefined && !validRailWidth(panel.railWidth)) ||
+      (panel.routingRadius !== undefined && !validRoutingRadius(panel.routingRadius)) ||
+      (panel.fiducialSide !== undefined && !FIDUCIAL_SIDES.includes(panel.fiducialSide)) ||
+      (panel.tabs !== undefined && !validPanelTabs(panel.tabs)) ||
       !Array.isArray(panel.designs) || !panel.designs.length || panel.designs.length > MAX_PANEL_DESIGNS ||
       !Array.isArray(panel.placements) || !panel.placements.length || panel.placements.length > MAX_PANEL_COPIES) {
     throw new Error('Invalid saved panel.')
@@ -55,20 +73,35 @@ export const readPanel = async (value: unknown): Promise<{ record: PanelRecord; 
   const expected = layoutPanel(designs.map(({ project, record }) => ({
     bounds: project.board.bounds,
     quantity: record.quantity,
-  })), { columns: panel.columns, gap: panel.gap })
+  })), { columns: panel.columns, gap: panel.gap, railWidth: panel.railWidth, separation: panel.separation })
   if (panel.designs.length === 1 && panel.rows * panel.columns !== panel.designs[0]!.quantity) {
     throw new Error('Saved panel rows and columns do not match the copy count.')
   }
   if (expected.length !== panel.placements.length || panel.placements.some((placement, i) =>
     !placement || placement.source !== expected[i]!.source || !ROTATIONS.includes(placement.rotation) ||
+    (placement.tabEdges !== undefined && !validTabEdges(placement.tabEdges)) ||
     ![placement.x, placement.y].every(n => Number.isFinite(n) && Math.abs(n) < 200_000))) {
     throw new Error('Invalid placement in saved panel.')
   }
-  const { id, name, revision, updatedAt, rows, columns, gap, stackupConfirmed } = panel
+  const { id, name, revision, updatedAt, rows, columns, gap, stackupConfirmed, tabs } = panel
+  const tabSettings: PanelTabs | undefined = tabs && (tabs.mode === 'optimized'
+    ? { mode: 'optimized', edges: [...tabs.edges] }
+    : { count: tabs.count, edges: [...tabs.edges] })
   return { designs, record: {
     version: 1, id, name, revision, updatedAt, rows, columns, gap, stackupConfirmed,
+    ...(panel.frame ? { frame: panel.frame } : {}),
+    ...(panel.padToMinimum !== undefined ? { padToMinimum: panel.padToMinimum } : {}),
+    ...(panel.kikitTabCount !== undefined ? { kikitTabCount: panel.kikitTabCount } : {}),
+    ...(panel.engine ? { engine: panel.engine } : {}),
+    ...(panel.separation ? { separation: panel.separation } : {}),
+    ...(panel.railWidth !== undefined ? { railWidth: panel.railWidth } : {}),
+    ...(panel.routingRadius ? { routingRadius: panel.routingRadius } : {}),
+    ...(panel.fiducialSide && panel.fiducialSide !== 'none' ? { fiducialSide: panel.fiducialSide } : {}),
+    ...(tabSettings ? { tabs: tabSettings } : {}),
     designs: designs.map(design => design.record),
-    placements: panel.placements.map(({ source, x, y, rotation }) => ({ source, x, y, rotation })),
+    placements: panel.placements.map(({ source, x, y, rotation, tabEdges }) => ({
+      source, x, y, rotation, ...(tabEdges ? { tabEdges: [...tabEdges] } : {}),
+    })),
   } }
 }
 

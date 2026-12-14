@@ -2,9 +2,15 @@
 
 ## Editing and saving
 
-Boards, artwork and component models are processed in your browser. Projects autosave in IndexedDB, with no account or cloud project storage. Clearing browser storage removes that copy; download a `.overprint` file to keep a backup.
+Board preview geometry, artwork and component models are processed in your browser. Projects autosave in IndexedDB, with no account or cloud project storage. Clearing browser storage removes that copy; download a `.overprint` file to keep a backup.
 
 The KiCad plugin reads the open board, including unsaved edits, without saving or changing the PCB file. Model conversion uses a temporary board snapshot that is removed afterward. Exported packages omit local filesystem paths. Component models stay in projects and are excluded from manufacturing ZIPs.
+
+## Manufacturing generation
+
+Raw PCB import retains the original file, compressed with an integrity hash, in the browser's saved project. Geometry and model extraction do not generate Gerbers or drills. Downloaded project backups include this original PCB, including any metadata and embedded files it contains. Component models and original PCB source are excluded from manufacturing ZIPs.
+
+**Download ZIP** and **Send ZIP** run a separately executed KiCad WebAssembly plotter in a browser worker when manufacturing files are needed. The original PCB is not uploaded to Overprint or the plotter's upstream provider. Its temporary plotting copy uses an in-memory filesystem. Existing manufacturing files from plugin exports are reused. Both hosted and standalone apps use this browser flow. Optional local KiKit panel geometry sends outlines and placements to the local server, as described in [export behavior](export.md#local-kikit-adapter).
 
 ## Google Fonts
 

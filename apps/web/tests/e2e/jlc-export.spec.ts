@@ -219,13 +219,13 @@ test('downloads current artwork and native fabrication, then sends to a new quot
   expect(fallbackUploads).toBe(1)
 
 })
-test('older board imports explain the required re-export', async ({ page }) => {
+test('older board imports explain how to attach the original PCB on the website', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Import PCB', exact: true }).click()
   await page.getByLabel('Choose board export').setInputFiles(fixture)
   await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
   await page.getByRole('button', { name: 'Send ZIP', exact: true }).click()
-  await expect(page.getByRole('dialog')).toContainText('This board has no native Gerbers or drill files.')
+  await expect(page.getByRole('dialog')).toContainText('Select the original PCB using Review PCB file update')
 })
 
 test('exports sharp artwork above native silk while preserving pad clearances', async ({ page }) => {

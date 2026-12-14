@@ -1,21 +1,40 @@
 <script setup lang="ts">
-import { MAX_PANEL_COPIES, MAX_PANEL_DESIGNS } from '~/utils/panel/panelLayout'
+import {
+  FIDUCIAL_SIDES,
+  SEPARATION_MODES,
+  MAX_PANEL_COPIES,
+  MAX_PANEL_DESIGNS,
+  MAX_ROUTING_RADIUS
+} from '~/utils/panel/panelLayout'
 
 definePageMeta({ layout: false })
 
 const {
+  missingPcbSources,
+  attachPcbSource,
   adjusted,
   addProject,
   available,
   bounds,
   busy,
+  canDownload,
+  checking,
   columns,
+  controlledTabs,
+  optimizeTabs,
   designs,
   displayed,
   download,
+  exportSource,
   error,
   fabricationError,
+  engine,
+  padToMinimum,
   gap,
+  railWidth,
+  separation,
+  routingRadius,
+  fiducialSide,
   layout,
   mixed,
   newPanel,
@@ -23,29 +42,46 @@ const {
   openPanel,
   panelName,
   pending,
-  preview,
+  packaging,
+  previewError,
+  previewProjects,
   quantity,
   ready,
   refreshConfirmed,
   removeProject,
   reviewRefresh,
   rows,
-  runBuild,
   save,
   savedPanelId,
   savedPanels,
   selected,
   setPlacement,
   setQuantity,
+  setTabOverride,
   side,
   sources,
   stackupConfirmed,
+  tabCount,
+  tabEdges,
   title,
   workspace,
   applyRefresh,
   sourceChanged,
   latestSource
 } = usePanelBuilder()
+
+const previewProblem = computed(
+  () =>
+    fabricationError.value ||
+    layout.value?.error ||
+    previewError.value ||
+    (!displayed.value ? error.value : '')
+)
+
+const jlcExport = useTemplateRef('jlcExport')
+const showJlcExport = () => {
+  if (exportSource.value) jlcExport.value?.show(exportSource.value)
+}
 </script>
 
 <template>
@@ -185,6 +221,84 @@ const {
             </label>
           </div>
           <label class="grid gap-1 text-sm">
+            {{ $t('panel.engine') }}
+            <select
+              v-model="engine"
+              class="rounded-md border border-line bg-surface p-2"
+            >
+              <option value="kikit">{{ $t('panel.engineKiKit') }}</option>
+              <option value="browser">{{ $t('panel.engineBrowser') }}</option>
+            </select>
+            <span
+              v-if="engine === 'kikit'"
+              class="text-xs text-muted"
+            >
+              {{ $t('panel.engineHint') }}
+            </span>
+          </label>
+          <p class="text-xs text-muted">{{ $t('panel.fullFrameHint') }}</p>
+          <template v-if="engine === 'kikit'">
+            <label
+              v-if="separation === 'vcuts'"
+              class="flex items-start gap-2 text-sm"
+            >
+              <input
+                v-model="padToMinimum"
+                type="checkbox"
+                class="mt-1"
+              />
+              {{ $t('panel.padToMinimum') }}
+            </label>
+            <label
+              v-if="separation === 'mousebites'"
+              class="grid gap-1 text-sm"
+            >
+              {{ $t('panel.kikitTabCount') }}
+              <input
+                v-model.number="tabCount"
+                type="number"
+                min="1"
+                max="4"
+                class="rounded-md border border-line p-2"
+              />
+            </label>
+          </template>
+          <label class="grid gap-1 text-sm">
+            {{ $t('panel.separation') }}
+            <select
+              v-model="separation"
+              class="rounded-md border border-line bg-surface p-2"
+            >
+              <option
+                v-for="mode in SEPARATION_MODES"
+                :key="mode"
+                :value="mode"
+              >
+                {{ $t(`panel.separationMode.${mode}`) }}
+              </option>
+            </select>
+            <span
+              v-if="separation === 'vcuts'"
+              class="text-xs text-muted"
+            >
+              {{ $t('panel.vcutHint') }}
+            </span>
+          </label>
+          <label class="grid gap-1 text-sm">
+            {{ $t('panel.railWidth') }}
+            <input
+              v-model.number="railWidth"
+              class="rounded-md border border-line p-2"
+              type="number"
+              min="5"
+              max="20"
+              step="0.5"
+            />
+          </label>
+          <label
+            v-if="separation === 'mousebites'"
+            class="grid gap-1 text-sm"
+          >
             {{ $t('panel.gap') }}
             <input
               v-model.number="gap"
@@ -194,6 +308,36 @@ const {
               max="5"
               step="0.1"
             />
+          </label>
+          <label
+            v-if="separation === 'mousebites'"
+            class="grid gap-1 text-sm"
+          >
+            {{ $t('panel.routingRadius') }}
+            <input
+              v-model.number="routingRadius"
+              class="rounded-md border border-line p-2"
+              type="number"
+              min="0"
+              :max="MAX_ROUTING_RADIUS"
+              step="0.1"
+            />
+            <span class="text-xs text-muted">{{ $t('panel.routingRadiusHint') }}</span>
+          </label>
+          <label class="grid gap-1 text-sm">
+            {{ $t('panel.fiducials') }}
+            <select
+              v-model="fiducialSide"
+              class="rounded-md border border-line bg-surface p-2"
+            >
+              <option
+                v-for="face in FIDUCIAL_SIDES"
+                :key="face"
+                :value="face"
+              >
+                {{ $t(`panel.fiducialSide.${face}`) }}
+              </option>
+            </select>
           </label>
           <label
             v-if="mixed && !fabricationError"
@@ -206,12 +350,66 @@ const {
             />
             {{ $t('panel.sameStack') }}
           </label>
+          <div
+            v-if="engine === 'browser' && separation === 'mousebites'"
+            class="space-y-3 border-t border-line pt-3"
+          >
+            <label class="flex items-center gap-2 text-sm font-medium">
+              <input
+                v-model="controlledTabs"
+                type="checkbox"
+              />
+              {{ $t('panel.controlledTabs') }}
+            </label>
+            <template v-if="controlledTabs">
+              <PanelTabEdges
+                v-model="tabEdges"
+                :label="$t('panel.allowedTabEdges')"
+              />
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  v-model="optimizeTabs"
+                  type="checkbox"
+                />
+                {{ $t('panel.optimizeTabs') }}
+              </label>
+              <p
+                v-if="optimizeTabs"
+                class="text-xs text-muted"
+              >
+                {{ $t('panel.optimizeTabsHint') }}
+              </p>
+              <label
+                v-else
+                class="grid gap-1 text-sm"
+              >
+                {{ $t('panel.tabsPerEdge') }}
+                <input
+                  v-model.number="tabCount"
+                  class="rounded-md border border-line p-2"
+                  type="number"
+                  min="1"
+                  max="4"
+                />
+              </label>
+              <p class="text-xs text-muted">{{ $t('panel.tabEdgeHint') }}</p>
+            </template>
+          </div>
           <PanelPlacements
-            v-if="mixed && layout?.placements"
+            v-if="
+              (mixed || (engine === 'browser' && controlledTabs && separation === 'mousebites')) &&
+              layout?.placements
+            "
             :placements="layout.placements"
             :sources="sources"
             :names="designs.map((design) => design.record.name)"
+            :tab-edges="
+              engine === 'browser' && controlledTabs && separation === 'mousebites'
+                ? tabEdges
+                : undefined
+            "
             @edit="setPlacement"
+            @override-tabs="setTabOverride"
             @reset="adjusted = undefined"
           />
         </fieldset>
@@ -222,39 +420,12 @@ const {
           {{ $t('panel.startHint') }}
         </p>
         <p
-          v-if="fabricationError"
-          class="text-sm"
-          role="alert"
-        >
-          {{ fabricationError }}
-        </p>
-        <p
           v-if="designs.length >= MAX_PANEL_DESIGNS"
           class="text-sm text-muted"
         >
           {{ $t('panel.maxDesigns') }}
         </p>
-        <p
-          v-if="error || layout?.error"
-          class="text-sm"
-          role="alert"
-        >
-          {{ error || layout?.error }}
-        </p>
         <div class="flex flex-wrap gap-2">
-          <button
-            class="header-action header-action-primary"
-            :disabled="
-              busy ||
-              !!pending ||
-              !!fabricationError ||
-              !layout?.placements ||
-              (mixed && !stackupConfirmed)
-            "
-            @click="runBuild"
-          >
-            {{ $t('panel.build') }}
-          </button>
           <button
             class="header-action"
             :disabled="busy || !!pending || !layout?.placements"
@@ -281,7 +452,7 @@ const {
       </section>
 
       <section
-        class="flex min-h-96 flex-col gap-4 rounded-xl border border-line bg-surface p-4"
+        class="flex min-h-96 flex-col gap-4 rounded-xl border border-line bg-surface p-4 lg:sticky lg:top-4 lg:self-start"
         :aria-label="$t('panel.preview')"
       >
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -300,7 +471,7 @@ const {
             </button>
           </div>
           <p
-            v-if="bounds"
+            v-if="displayed?.board && bounds"
             class="text-sm text-muted"
           >
             {{
@@ -314,6 +485,47 @@ const {
             <template v-if="mixed">· {{ $t('panel.designCount', designs.length) }}</template>
           </p>
         </div>
+        <p
+          v-if="displayed?.engine"
+          class="text-xs text-muted"
+        >
+          {{ $t('panel.generatedBy', { version: displayed.engine.version }) }}
+        </p>
+        <p
+          v-if="displayed?.cornerRoutingDiameter"
+          class="text-xs text-muted"
+        >
+          {{ $t('panel.cornerRoutingTarget', { diameter: displayed.cornerRoutingDiameter }) }}
+        </p>
+        <p
+          v-if="displayed && !displayed.checksComplete"
+          class="text-xs text-muted"
+        >
+          {{ $t('panel.geometryOnly') }}
+        </p>
+        <p
+          v-if="displayed && error"
+          role="alert"
+          class="text-sm"
+        >
+          {{ error }}
+        </p>
+        <div
+          v-if="displayed?.warnings.length"
+          role="status"
+          class="space-y-2 rounded-md border border-line p-3 text-sm"
+          :aria-label="$t('panel.warnings')"
+        >
+          <p class="font-medium">{{ $t('panel.warningsHint') }}</p>
+          <ul class="list-disc space-y-1 pl-4">
+            <li
+              v-for="warning in displayed.warnings"
+              :key="warning"
+            >
+              {{ warning }}
+            </li>
+          </ul>
+        </div>
         <PanelRevisionReview
           v-if="pending"
           v-model="refreshConfirmed"
@@ -322,18 +534,51 @@ const {
           @apply="applyRefresh"
           @cancel="pending = undefined"
         />
-        <div class="flex flex-1 items-center justify-center rounded-lg bg-black/10 p-5">
+        <PanelPcbSourceRepair
+          :sources="missingPcbSources"
+          :busy="busy"
+          @attach="attachPcbSource"
+        />
+        <div class="flex flex-1 items-center justify-center rounded-lg bg-canvas p-4 sm:p-6">
           <PanelPreview
-            v-if="displayed"
-            :board="displayed.panel.board"
-            :image="displayed[side]"
+            v-if="displayed?.board && bounds && layout?.placements && !checking && !previewProblem"
+            :bounds="bounds"
+            :board="displayed.board"
+            :bite-holes="displayed?.biteHoles"
+            :fiducials="displayed?.fiducials"
+            :scores="displayed?.scores"
+            :projects="previewProjects"
+            :placements="pending?.placements ?? layout.placements"
             :side="side"
           />
+          <p
+            v-else-if="checking || !ready"
+            aria-live="polite"
+            class="text-sm text-muted"
+          >
+            <template v-if="!ready">{{ $t('panel.checkingGenerator') }}</template>
+            <template v-else>
+              {{ engine === 'kikit' ? $t('panel.generatingKiKit') : $t('panel.checkingLayout') }}
+            </template>
+          </p>
+          <div
+            v-else-if="previewProblem"
+            class="max-w-prose space-y-3 text-sm"
+          >
+            <p role="alert">{{ previewProblem }}</p>
+            <NuxtLink
+              v-if="fabricationError"
+              to="/"
+              class="text-muted underline"
+            >
+              {{ $t('common.backToEditor') }}
+            </NuxtLink>
+          </div>
           <p
             v-else
             class="text-sm text-muted"
           >
-            {{ busy ? $t('panel.building') : $t('panel.previewHint') }}
+            {{ $t('panel.previewHint') }}
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -343,15 +588,25 @@ const {
               {{ $t('panel.mixedQuoteHint', { count: designs.length }) }}
             </span>
           </p>
-          <button
-            class="header-action"
-            :disabled="busy || !!pending || !preview"
-            @click="download"
-          >
-            {{ $t('panel.downloadZip') }}
-          </button>
+          <div class="flex flex-wrap gap-2">
+            <button
+              class="header-action"
+              :disabled="!canDownload"
+              @click="download"
+            >
+              {{ packaging ? $t('panel.generatingPackage') : $t('panel.downloadZip') }}
+            </button>
+            <button
+              class="header-action header-action-primary"
+              :disabled="!canDownload"
+              @click="showJlcExport"
+            >
+              {{ $t('export.sendToJlcpcb') }}
+            </button>
+          </div>
         </div>
       </section>
     </div>
+    <JlcExportDialog ref="jlcExport" />
   </main>
 </template>

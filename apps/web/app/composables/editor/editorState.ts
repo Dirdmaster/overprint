@@ -3,7 +3,7 @@ import { inject, ref, shallowRef, shallowReactive, watchPostEffect, type Injecti
 export const createEditorState = (globalShortcuts = false) => ({
   globalShortcuts,
   roots: shallowReactive(new Set<HTMLElement>()),
-  viewport: shallowRef<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null),
+  viewport: shallowRef<{ fit: () => void; zoomBy: (factor: number) => void; focus?: (bounds: { x: number; y: number; width: number; height: number; side?: string }) => void } | null>(null),
   values: new Map<string, Ref>(),
   root: shallowRef<HTMLElement | null>(null),
 })
@@ -38,7 +38,7 @@ export const useEditorKeyboard = (
     seen.add(event)
     handler(event as KeyboardEvent)
   }
-  watchPostEffect(onCleanup => {
+  return watchPostEffect(onCleanup => {
     const targets: EventTarget[] = state.globalShortcuts
       ? [window]
       : [...new Set([state.root.value, ...state.roots].filter((root): root is HTMLElement => !!root))]
