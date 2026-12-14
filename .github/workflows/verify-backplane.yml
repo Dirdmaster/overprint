@@ -43,10 +43,10 @@ jobs:
           rustup override set 1.95.0
       - run: bun install --frozen-lockfile
       - run: bun run --cwd packages/backplane build
-      - run: node --test scripts/backplane-version.test.mjs packages/backplane/tests/distribution.test.mjs
+      - run: node --test scripts/backplane-version.test.mjs packages/backplane/tests/*.test.mjs
       - name: Test the packaged Rust interface
         run: cargo test --manifest-path packages/backplane/Cargo.toml
       - name: Build and verify the Cargo archive
         run: bun run --cwd packages/backplane package --skip-build
       - name: Verify a dependency-only upgrade between two packaged versions
-        run: node scripts/test-backplane-upgrade.mjs packages/backplane/target/distribution/*.crate "$RUNNER_TEMP/backplane-upgrade"
+        run: node scripts/test-backplane-upgrade.mjs packages/backplane/target/distribution/*.crate "$RUNNER_TEMP/backplane-upgrade" --fetch
