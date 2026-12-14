@@ -1,3 +1,6 @@
+import { renderText, defaultStrokeText } from '../../../apps/web/app/utils/artworkText'
+import { renderVector } from '../../../apps/web/app/utils/vectorArtwork'
+import { renderAppearance } from '../../../apps/web/app/utils/artworkAppearance'
 import { panelInkPreview } from '../../../apps/web/app/utils/manufacturingZip'
 import type { Composition } from '../../../apps/web/app/utils/project'
 import { createEditor, registerEditor, createEditorHistory, readBoard, exportManufacturingZip } from '../dist/editor.js'
@@ -35,3 +38,8 @@ if (parts) {
 const renderInk = (project: Composition, side: string) =>
   panelInkPreview(project.board, { placements: [{ project, x: 0, y: 0, rotation: 0 }], biteHoles: '' }, side)
 Object.assign(window, { controllers, renderInk, createEditorHistory, readBoard, exportManufacturingZip })
+
+Object.assign(window, { metadataArtwork: async (kind: string) => {
+  const vector = renderVector({ version: 1, width: 5, height: 5, fill: '#ff0000', stroke: 'none', strokeWidth: 0, contours: [{ closed: true, points: [[0, 0], [5, 0], [5, 5], [0, 5]] }] })
+  return kind === 'text' ? renderText({ ...defaultStrokeText, content: 'Silk', color: '#ff0000' }) : kind === 'vector' ? vector : renderAppearance({ version: 1, kind: 'stripes', colors: ['#ff0000', '#0000ff'], scale: 1, angle: 0, base: vector.source })
+} })

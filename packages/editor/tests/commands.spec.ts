@@ -56,7 +56,7 @@ test('recolouring preserves placement and editable metadata while layer locks pr
     const editor = (window as any).controllers[0]
     const id = await editor.addGraphicAt(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/><path d="M0 0L1 1" stroke="#fff" fill="none"/></svg>'], 'graphic.svg'), { name: 'Colour test', side: 'front', x: 1, y: 2, width: 3, height: 4 })
     const before = editor.getDocument()
-    editor.recolorGraphic(id, '#ff0000', '#f97316')
+    await editor.recolorGraphic(id, '#ff0000', '#f97316')
     const after = editor.getDocument()
     editor.undo()
     const undone = editor.getDocument()
@@ -64,7 +64,7 @@ test('recolouring preserves placement and editable metadata while layer locks pr
     editor.setLayerLocked(id, true)
     const locked = editor.getDocument()
     let rejected = false
-    try { editor.recolorGraphic(id, null, '#202020') } catch { rejected = true }
+    try { await editor.recolorGraphic(id, null, '#202020') } catch { rejected = true }
     editor.setLayerLocked(id, false)
     const folder = editor.createLayer('folder')
     editor.moveLayer(id, folder, 'inside')
@@ -82,7 +82,7 @@ test('recoloured editable shapes survive restore without flattening their geomet
   const result = await page.evaluate(async () => {
     const editor = (window as any).controllers[0]
     const id = editor.addShape({ type: 'shape', shape: 'rectangle', width: 10, height: 8, radius: 0, fill: '#ff0000', stroke: '#202020', strokeWidth: .2, lineReverse: false }, 2, 3)
-    editor.recolorGraphic(id, '#ff0000', '#f97316')
+    await editor.recolorGraphic(id, '#ff0000', '#f97316')
     const document = editor.getDocument()
     await editor.restore(document)
     return editor.getDocument().artwork.find((item: any) => item.id === id)
@@ -101,7 +101,7 @@ for (const side of ['front', 'back']) test(`PNG preview uses actual board artwor
     const image = new Image(), url = URL.createObjectURL(blob)
     try {
       image.src = url; await image.decode()
-      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height
+      const canvas = window.document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height
       const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0)
       return { type: blob.type, width: image.width, height: image.height, pixel: [...ctx.getImageData(side === 'front' ? 20 : 380, 30, 1, 1).data], unchanged: JSON.stringify(before) === JSON.stringify(editor.getDocument()) }
     } finally { URL.revokeObjectURL(url) }
@@ -189,4 +189,60 @@ test('removing a linked layer reports a locked counterpart instead of silent suc
   expect(result.unchangedHistory).toBe(true)
   expect(result.removed).toEqual([])
   expect(result.undone).toEqual(result.unlocked)
+})
+
+for (const kind of ['text', 'vector', 'appearance']) for (const side of ['front', 'back']) test(`${kind} host mutations preserve restorable, exportable metadata on ${side}`, async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async ({ kind, side }) => {
+    const editor = (window as any).controllers[0]
+    const rendered = await (window as any).metadataArtwork(kind)
+    const document = editor.getDocument()
+    document.artwork = [{ ...rendered, id: 'metadata', name: kind, side, x: 3, y: 4, width: 5, height: 5, rotation: 0, visible: true }]
+    await editor.restore(document)
+    await editor.recolorGraphic('metadata', '#ff0000', '#f97316')
+    const recolored = editor.getDocument()
+    await editor.restore(recolored)
+    const guide = await (window as any).renderInk(editor.getDocument(), side)
+    const image = new Image(); image.src = guide; await image.decode()
+    const canvas = window.document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height
+    const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0)
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+    let orange = false
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] === 249 && pixels[i + 1] === 115 && pixels[i + 2] === 22 && pixels[i + 3] === 255) { orange = true; break }
+    await editor.replaceGraphic('metadata', new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5 5"><rect width="5" height="5" fill="#00ff00"/></svg>'], 'replacement.svg'))
+    await editor.restore(editor.getDocument())
+    return { recolored: recolored.artwork[0], replaced: editor.getDocument().artwork[0], orange, side: editor.getState().side }
+  }, { kind, side })
+  expect(result.recolored.source).toContain('#f97316')
+  expect(result.recolored[kind]).toBeTruthy()
+  expect(result.orange).toBe(true)
+  expect(result.replaced).toMatchObject({ id: 'metadata', side, x: 3, y: 4, source: expect.stringContaining('#00ff00') })
+  expect(result.replaced[kind]).toBeUndefined()
+  expect(result.side).toBe('front')
+})
+
+for (const interrupt of ['abort', 'expiry', 'edit']) test(`recolouring cannot commit after ${interrupt} during SVG processing`, async ({ page }) => {
+  await page.goto('/tests/index.html')
+  const result = await page.evaluate(async interrupt => {
+    const editor = (window as any).controllers[0]
+    const id = await editor.addGraphicAt(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5 5"><rect width="5" height="5" fill="#ff0000"/></svg>'], 'red.svg'), { name: 'Red', side: 'front', x: 1, y: 2, width: 5, height: 5 })
+    const original = File.prototype.text
+    let release!: () => void, started!: () => void
+    const processing = new Promise<void>(resolve => { started = resolve })
+    const pause = new Promise<void>(resolve => { release = resolve })
+    File.prototype.text = async function () { started(); await pause; return original.call(this) }
+    const abort = new AbortController()
+    try {
+      const recoloring = editor.recolorGraphic(id, null, '#f97316', { signal: abort.signal, deadline: Date.now() + (interrupt === 'expiry' ? 100 : 10000) }).then(() => false, () => true)
+      await processing
+      if (interrupt === 'abort') abort.abort()
+      if (interrupt === 'edit') editor.renameLayer(id, 'Changed during recolour')
+      if (interrupt === 'expiry') await new Promise(resolve => setTimeout(resolve, 120))
+      const preserved = editor.getDocument()
+      release()
+      return { rejected: await recoloring, preserved, after: editor.getDocument() }
+    } finally { File.prototype.text = original; release() }
+  }, interrupt)
+  expect(result.rejected).toBe(true)
+  expect(result.after).toEqual(result.preserved)
 })
