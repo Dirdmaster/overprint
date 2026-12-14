@@ -5,7 +5,22 @@ use std::{
     path::{Path, PathBuf},
 };
 pub(super) fn canonicalize(p: &Path) -> io::Result<PathBuf> {
-    std::fs::canonicalize(p)
+    let canonical = std::fs::canonicalize(p)?;
+    #[cfg(windows)]
+    let canonical = windows_path(canonical);
+    Ok(canonical)
+}
+// Match Backplane's public Windows path spelling before containment comparisons.
+#[cfg(any(windows, test))]
+fn windows_path(canonical: PathBuf) -> PathBuf {
+    let spelling = canonical.to_string_lossy();
+    if let Some(rest) = spelling.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}").into()
+    } else if let Some(rest) = spelling.strip_prefix(r"\\?\") {
+        rest.into()
+    } else {
+        canonical
+    }
 }
 #[cfg(unix)]
 pub(super) const O_NOFOLLOW: i32 = libc::O_NOFOLLOW;
@@ -68,4 +83,15 @@ pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
 }
 pub(super) fn sync_dir(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn windows_paths_match_the_host_root_for_local_and_unc_projects() {
+        assert_eq!(windows_path(PathBuf::from(r"\\?\C:\boards\board.kicad_pcb")), PathBuf::from(r"C:\boards\board.kicad_pcb"));
+        assert_eq!(windows_path(PathBuf::from(r"\\?\UNC\server\share\board.kicad_pcb")), PathBuf::from(r"\\server\share\board.kicad_pcb"));
+        assert_eq!(windows_path(PathBuf::from(r"C:\boards\board.kicad_pcb")), PathBuf::from(r"C:\boards\board.kicad_pcb"));
+    }
 }
