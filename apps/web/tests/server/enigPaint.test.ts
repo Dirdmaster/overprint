@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import ClipperLib from 'clipper-lib'
-import { addGerberRegions, goldItemRings, polygonRings, validateGoldRegions } from '../../app/utils/enigPaint.ts'
+import { addGerberRegions, goldItemRings, polygonRings, validateGoldRegions, zoneOpenings } from '../../app/utils/enigPaint.ts'
 import type { Artwork } from '../../app/utils/artwork.ts'
 import type { BoardPackage } from '../../app/utils/boardPackage.ts'
 import { createPaintRegions } from '../../app/utils/paintRegions.ts'
@@ -81,4 +81,26 @@ test('an existing copper window opens only the mask and requires copper after a 
   assert.throws(() => validateGoldRegions(filledBoard, [{ ...window, x: 10 }], 'front'), /must sit over existing copper/)
   assert.throws(() => validateGoldRegions({ ...filledBoard, layers: { ...filledBoard.layers, 'front-copper': [] } }, [window], 'front'), /must sit over existing copper/)
   assert.throws(() => validateGoldRegions(filledBoard, [{ ...window, x: 7.05 }], 'front'), /at least 0.1 mm/)
+})
+
+test('picking a zone clips to the actual copper islands and preserves clearance at holes and pads', () => {
+  const pour = `${square(0.05, 0.05, 11)} ${square(3, 3, 1)}`
+  const island = square(14, 14, 4)
+  const zone = { id: 'ground', net: 'GND', side: 'front' as const, path: `${pour} ${island}` }
+  const filledBoard = {
+    ...board, holes: square(7, 7, 1), copperZones: [zone],
+    layers: { 'front-copper': [pour, island], 'front-mask': [square(5, 5, 1)] }
+  }
+  const regions = zoneOpenings(filledBoard, [], zone)
+  assert.equal(regions.length, 2)
+  const opening = regions.find(region => region.bounds.x < 1)!
+  const layer = { ...gold(opening.path), ...opening.bounds, gold: { ...opening, copperOnly: true as const, zoneId: zone.id } }
+  const output = validateGoldRegions(filledBoard, [layer], 'front')
+  const at = (x: number, y: number) => output.mask.some(ring => ClipperLib.Clipper.PointInPolygon({ X: x * 100000, Y: y * 100000 }, ring) !== 0)
+  assert.equal(at(2, 2), true)
+  for (const [x, y] of [[0.2, 2], [2.95, 3.5], [4.8, 5.5], [6.8, 7.5], [15, 15]]) {
+    assert.equal(at(x!, y!), false, `mask must cover ${x},${y}`)
+  }
+  assert.deepEqual(output.copper, [])
+  assert.throws(() => validateGoldRegions({ ...filledBoard, copperZones: [] }, [layer], 'front'), /filled copper zone.*changed/)
 })

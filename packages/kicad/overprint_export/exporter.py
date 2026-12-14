@@ -57,7 +57,17 @@ def export_board(board, destination):
     bounds = dict(x=min(xs), y=min(ys), width=round(max(xs)-min(xs), 6), height=round(max(ys)-min(ys), 6))
     if bounds['width'] <= 0 or bounds['height'] <= 0:
         raise ValueError('The board outline has no area.')
-    geometry = dict(outlines=outlines, pads=[], holes=[], footprints=[])
+    geometry = dict(outlines=outlines, pads=[], holes=[], footprints=[], copperZones=[])
+    zones = [*board.Zones(), *(zone for footprint in board.GetFootprints() for zone in footprint.Zones())]
+    for zone in zones:
+        if zone.GetIsRuleArea():
+            continue
+        for side, layer in [('front', pcb.F_Cu), ('back', pcb.B_Cu)]:
+            if zone.IsOnLayer(layer) and zone.HasFilledPolysForLayer(layer):
+                shapes = polygons(zone.GetFilledPolysList(layer))
+                if shapes:
+                    geometry['copperZones'].append(dict(
+                        id=zone.m_Uuid.AsString(), net=zone.GetNetname(), side=side, polygons=shapes))
     for footprint in board.GetFootprints():
         fid = footprint.m_Uuid.AsString()
         geometry['footprints'].append(dict(id=fid, reference=footprint.GetReference(),

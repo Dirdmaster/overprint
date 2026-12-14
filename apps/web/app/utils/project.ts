@@ -7,7 +7,7 @@ import { validateDrawing, renderDrawing } from './drawing'
 import { validateBoardModels } from './boardModels'
 import { validateFabrication } from './fabrication'
 import { validatePcbSource } from './pcbSource'
-import type { BoardPackage } from './boardPackage'
+import { validateCopperZones, type BoardPackage } from './boardPackage'
 import { isNativeSilk, nativeSilkId } from './nativeSilk'
 export type Composition = { version: 1; board: BoardPackage; artwork: Artwork[]; side: string; silk: boolean; mask: string; fabrication: boolean; palette?: PaletteColor[] }
 export const assertProjectSize = (text: string) => {
@@ -49,7 +49,7 @@ export const parseProject = async (text: string): Promise<Composition> => {
     if (item.collapsed !== undefined && typeof item.collapsed !== 'boolean') throw new Error('Invalid layer state.')
     if (item.gold !== undefined) {
       const gold = item.gold
-      if (item.kind || !gold || (gold.copperOnly !== undefined && gold.copperOnly !== true) || !path(gold.path) || !gold.bounds || !['x', 'y', 'width', 'height'].every(key => numeric(gold.bounds[key])) || gold.bounds.width <= 0 || gold.bounds.height <= 0 || !item.source.includes('data-overprint-fill="true"')) throw new Error('Invalid copper opening artwork.')
+      if (item.kind || !gold || (gold.copperOnly !== undefined && gold.copperOnly !== true) || (gold.zoneId !== undefined && (!gold.copperOnly || typeof gold.zoneId !== 'string' || gold.zoneId.length === 0 || gold.zoneId.length > 128)) || !path(gold.path) || !gold.bounds || !['x', 'y', 'width', 'height'].every(key => numeric(gold.bounds[key])) || gold.bounds.width <= 0 || gold.bounds.height <= 0 || !item.source.includes('data-overprint-fill="true"')) throw new Error('Invalid copper opening artwork.')
     }
     if (item.locked !== undefined && typeof item.locked !== 'boolean') throw new Error('Invalid layer lock state.')
     if (item.nativeSilk !== undefined) {
@@ -84,6 +84,7 @@ export const validateProjectBoard = (b: BoardPackage): void => {
   const numeric = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 100000
   const path = (s: unknown) => typeof s === 'string' && /^[MLZmlz\d\s.,+eE-]*$/.test(s)
   if (!b || typeof b.name !== 'string' || !b.bounds || !['x','y','width','height'].every(k => numeric(b.bounds[k as keyof typeof b.bounds])) || b.bounds.width <= 0 || b.bounds.height <= 0 || !path(b.outline) || !path(b.holes) || !b.layers || typeof b.layers !== 'object' || !Object.values(b.layers).every(v => Array.isArray(v) && v.every(path))) throw new Error('Invalid board in project.')
+  if (b.copperZones !== undefined) validateCopperZones(b.copperZones)
   if (b.syncSource !== undefined) {
     const source = b.syncSource
     if (!source || typeof source.url !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(source.url) || typeof source.boardId !== 'string' || !source.boardId || source.boardId.length > 100) throw new Error('Invalid board sync identity.')

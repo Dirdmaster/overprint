@@ -344,3 +344,32 @@ test('Expose Existing Copper saves a mask-only artwork window and preserves the 
   expect(strFromU8(files['F_Mask.gbr']!)).toMatch(/G36\*[\s\S]*X0008000000Y-0008000000D0[12]\*[\s\S]*G37\*/)
   expect(strFromU8(files['B_Mask.gbr']!)).not.toContain('G36*')
 })
+
+test('clicks an independent rear GND island with silkscreen hidden and exports only its rear mask', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.silk = false
+  const main = square(4, 4, 6)
+  const disconnected = square(14, 7, 3)
+  data.board.layers['back-copper'] = [main, disconnected]
+  const board = {
+    ...data.board,
+    copperZones: [{ id: 'rear-gnd', net: 'GND', side: 'back', path: `${main} ${disconnected}` }]
+  }
+  await open(page, { ...data, board })
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await paint(page, 15, 8)
+  const saved = await save(page)
+  expect(saved.artwork).toHaveLength(1)
+  expect(saved.artwork[0]).toMatchObject({ side: 'back', name: 'Exposed GND copper', gold: { copperOnly: true, zoneId: 'rear-gnd' } })
+  expect(saved.artwork[0].x).toBeGreaterThan(14)
+  expect(saved.artwork[0].width).toBeLessThan(3)
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  expect(strFromU8(files['B_Mask.gbr']!)).toContain('G36*')
+  expect(strFromU8(files['B_Cu.gbr']!)).toContain(gerber)
+  expect(strFromU8(files['F_Mask.gbr']!)).not.toContain('G36*')
+})

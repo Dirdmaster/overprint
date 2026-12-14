@@ -13,12 +13,12 @@ import { useLivePaint } from '../../composables/artwork/useLivePaint'
 import { useNativeSilk } from '../../composables/artwork/useNativeSilk'
 import { useArtwork } from '../../composables/artwork/useArtwork'
 import { shallowRef, computed, watch, onMounted, onBeforeUnmount, useTemplateRef, useId } from 'vue'
-import type { BoardPackage } from '../../utils/boardPackage'
+import type { BoardPackage, CopperZone } from '../../utils/boardPackage'
 import { artworkRows, isArtworkLocked } from '../../utils/artwork'
 import { createArtworkPaint, type ArtworkPaintHit } from '../../utils/artworkPaint'
 import { createPaintRegions, paintRegionSource, type PaintRegion } from '../../utils/paintRegions'
 import { nativeSilkSettings } from '../../utils/nativeSilk'
-import { COPPER_PREVIEW_COLOR, validateGoldRegions } from '../../utils/enigPaint'
+import { COPPER_PREVIEW_COLOR, validateGoldRegions, zoneOpenings } from '../../utils/enigPaint'
 const props = defineProps<{
   board: BoardPackage
   side: string
@@ -87,7 +87,7 @@ watch(
   },
   { flush: 'post' }
 )
-type Target = (PaintRegion & { inkPath?: string }) | ArtworkPaintHit
+type Target = (PaintRegion & { inkPath?: string; zone?: CopperZone }) | ArtworkPaintHit
 const regionAt = computed(() =>
   createPaintRegions(props.board.layers[`${props.side}-silkscreen`] ?? [])
 )
@@ -100,6 +100,31 @@ watch(
     pointer.value = null
   }
 )
+const sideZones = computed(() =>
+  (props.board.copperZones ?? [])
+    .filter((zone) => zone.side === props.side)
+    .map((zone) => ({ zone, shape: new Path2D(zone.path) }))
+)
+const availableOpenings = computed(() => {
+  const geometry = props.board
+  const artwork = items.value.map((item) => ({ ...item }))
+  const cache = new Map<
+    CopperZone,
+    { region: PaintRegion & { zone: CopperZone }; shape: Path2D }[]
+  >()
+  return (zone: CopperZone) => {
+    if (!cache.has(zone)) {
+      cache.set(
+        zone,
+        zoneOpenings(geometry, artwork, zone).map((region) => ({
+          region: { ...region, zone },
+          shape: new Path2D(region.path)
+        }))
+      )
+    }
+    return cache.get(zone)!
+  }
+})
 const geometry = computed(() => ({
   outline: new Path2D(props.board.outline),
   holes: new Path2D(props.board.holes),
@@ -135,7 +160,11 @@ const hit = (x: number, y: number, inverse: DOMMatrix) => {
   }
   const cutout = artworkPaint?.hit(x, y)
   if (cutout) return cutout
-  return props.silk ? regionAt.value(point) : undefined
+  const silkRegion = props.silk ? regionAt.value(point) : undefined
+  if (silkRegion || material.value !== 'copper') return silkRegion
+  const contains = (shape: Path2D) => context!.isPointInPath(shape, point.x, point.y, 'evenodd')
+  const zone = sideZones.value.find(({ shape }) => contains(shape))?.zone
+  if (zone) return availableOpenings.value(zone).find(({ shape }) => contains(shape))?.region
 }
 let stroke: PaintStroke | undefined
 const fill = (region: Target, stroke: PaintStroke) => {
@@ -169,7 +198,12 @@ const fill = (region: Target, stroke: PaintStroke) => {
   }
   if (material.value !== 'ink') {
     const copperOnly = material.value === 'copper'
-    const name = copperOnly ? 'Exposed copper' : 'ENIG gold'
+    const zone = 'zone' in region ? region.zone : undefined
+    const name = copperOnly
+      ? zone?.net
+        ? `Exposed ${zone.net} copper`
+        : 'Exposed copper'
+      : 'ENIG gold'
     if (
       'artworkId' in region &&
       items.value.find((item) => item.id === region.artworkId)?.drawing
@@ -212,7 +246,8 @@ const fill = (region: Target, stroke: PaintStroke) => {
       gold: {
         path: target.path,
         bounds: target.bounds,
-        ...(copperOnly ? { copperOnly: true as const } : {})
+        ...(copperOnly ? { copperOnly: true as const } : {}),
+        ...(zone ? { zoneId: zone.id } : {})
       }
     }
     try {
@@ -437,7 +472,7 @@ const move = (event: PointerEvent) => {
   const matrix = surface.value?.getScreenCTM()
   if (!matrix) return
   if (stroke && !(event.buttons & 1)) stop()
-  if (stroke && event.pointerId === stroke.id) {
+  if (stroke && event.pointerId === stroke.id && material.value !== 'copper') {
     // Sample along the sweep as well as event positions so fast movement can
     // reach narrow faces. One gesture owns one checkpoint, including re-entry.
     const steps = Math.min(
@@ -492,6 +527,14 @@ const start = (event: PointerEvent) => {
   surface.value?.setPointerCapture(event.pointerId)
   move(event)
   if (hovered.value && stroke) fill(hovered.value, stroke)
+  else if (material.value === 'copper') {
+    emit(
+      'error',
+      props.board.copperZones === undefined
+        ? 'Reimport a board with saved copper-zone fills to expose a pour.'
+        : 'Click a filled copper region with enough clearance, or use an enclosed artwork shape.'
+    )
+  }
 }
 const leave = () => {
   hovered.value = undefined
