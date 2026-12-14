@@ -119,3 +119,19 @@ test('copper openings respect blind drill clearances only on the affected surfac
   assert.throws(() => validateGoldRegions(blindBoard, [item], 'front'), /hole/)
   assert.equal(validateGoldRegions(blindBoard, [{ ...item, side: 'back' }], 'back').mask.length, 1)
 })
+
+test('older four-layer exports can expose copper without reimporting', () => {
+  const item = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const fill = square(6, 6, 8)
+  const olderBoard: BoardPackage = {
+    ...board,
+    layers: { 'front-copper': [fill], 'back-copper': [fill], 'front-mask': [], 'back-mask': [] },
+    fabrication: {
+      version: 1, copperLayers: 4, originMm: [0, 0],
+      files: {
+        'fabrication/drill-0.drl': 'M48\n; #@! TF.FileFunction,Plated,1,4,PTH\n%\nM30\n'
+      }
+    }
+  }
+  assert.equal(validateGoldRegions(olderBoard, [item], 'front').mask.length, 1)
+})

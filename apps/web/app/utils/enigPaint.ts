@@ -133,9 +133,6 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
   for (const item of gold) {
     const copperOnly = item.gold?.copperOnly
     const zoneId = item.gold?.zoneId
-    if (copperOnly && board.fabrication?.copperLayers === 4 && !board.copperZones) {
-      throw new Error('Reimport this four-layer PCB with the current KiCad plugin to check blind-via drill clearances.')
-    }
     const material = copperOnly ? 'Exposed copper' : 'ENIG'
     const rings = goldItemRings(item)
     const polygons = goldContours(rings)
