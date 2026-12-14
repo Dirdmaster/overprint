@@ -104,3 +104,18 @@ test('picking a zone clips to the actual copper islands and preserves clearance 
   assert.deepEqual(output.copper, [])
   assert.throws(() => validateGoldRegions({ ...filledBoard, copperZones: [] }, [layer], 'front'), /filled copper zone.*changed/)
 })
+
+test('copper openings respect blind drill clearances only on the affected surface', () => {
+  const item = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const fill = square(6, 6, 8)
+  const blindBoard = {
+    ...board,
+    layers: {
+      'front-copper': [fill], 'back-copper': [fill],
+      'front-mask': [], 'back-mask': [],
+      'front-blind-drill': [square(8.9, 8.9, 0.2)]
+    }
+  }
+  assert.throws(() => validateGoldRegions(blindBoard, [item], 'front'), /hole/)
+  assert.equal(validateGoldRegions(blindBoard, [{ ...item, side: 'back' }], 'back').mask.length, 1)
+})

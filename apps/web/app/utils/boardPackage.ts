@@ -74,6 +74,13 @@ export const readBoardPackage = async (file: File): Promise<BoardPackage> => {
         id: zone?.id, net: zone?.net, side: zone?.side, path: polygonPath(zone?.polygons)
       })) : geometry.copperZones
     )
+    const throughHoles: string[] = []
+    for (const hole of geometry.holes) {
+      const path = polygonPath(hole?.polygons)
+      if (hole?.side === undefined) throughHoles.push(path)
+      else if (['front', 'back'].includes(hole.side)) (layers[`${hole.side}-blind-drill`] ??= []).push(path)
+      else return fail()
+    }
     let fabrication: Fabrication | undefined
     if (manifest.fabrication !== undefined) {
       const f = manifest.fabrication
@@ -93,7 +100,7 @@ export const readBoardPackage = async (file: File): Promise<BoardPackage> => {
     }
     const anchors: NonNullable<BoardPackage['anchors']> = [...geometry.pads.map((p: { positionMm?: number[]; number?: string }) => ({ kind: 'pad', name: String(p.number ?? 'Pad').slice(0, 200), position: p.positionMm })), ...geometry.footprints.map((p: { positionMm?: number[]; reference?: string; side?: string }) => ({ kind: 'footprint', name: String(p.reference ?? 'Footprint').slice(0, 200), side: p.side, position: p.positionMm }))].filter(p => Array.isArray(p.position) && p.position.length === 2 && p.position.every((n: number) => Number.isFinite(n) && Math.abs(n) < 100000)).slice(0, 20000).map(p => ({ kind: p.kind as 'pad' | 'footprint', name: p.name, x: p.position[0], y: p.position[1], ...(['front', 'back'].includes(p.side) ? { side: p.side } : {}) }))
     return { fabrication, models, anchors, ...(copperZones ? { copperZones } : {}), name: String(manifest.board.name || 'Untitled').slice(0, 200), bounds: b,
-      outline: polygonPath(geometry.outlines), holes: geometry.holes.map((h: { polygons: unknown }) => polygonPath(h.polygons)).join(' '), layers }
+      outline: polygonPath(geometry.outlines), holes: throughHoles.join(' '), layers }
   } catch (error) {
     if (error instanceof Error && /limit|exceeds|Unsupported|Invalid board|Invalid component/.test(error.message)) throw error
     return fail()

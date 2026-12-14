@@ -9,6 +9,7 @@ export const createBoardGeometry = () => {
   const anchors: NonNullable<BoardPackage['anchors']> = []
   const layers: Record<string, Ring[][]> = Object.fromEntries(Object.values(layerNames).map(name => [name, []]))
   const copperZones: CopperZone[] = []
+  const blindDrills: Record<string, Ring[]> = {}
   const edges: Ring[] = [], holes: Ring[] = [], warnings = new Set<string>()
   let count = 0
   const budget = (rings: Ring[]) => {
@@ -32,7 +33,7 @@ export const createBoardGeometry = () => {
     if (bounds.width <= 0 || bounds.height <= 0) throw new Error('The board outline has no area.')
     // Spatial batches keep detailed imported artwork fast while preserving complete shapes.
     const output = Object.fromEntries(Object.entries(layers).map(([key, rings]) => [key, unionShapePaths(rings)]))
-    const result: BoardPackage = { anchors, copperZones, name: filename.replace(/\.kicad_pcb$/i, '').slice(0, 200) || 'Untitled', bounds, outline: path(outlines), holes: path(union(holes)), layers: output,
+    const result: BoardPackage = { anchors, copperZones, name: filename.replace(/\.kicad_pcb$/i, '').slice(0, 200) || 'Untitled', bounds, outline: path(outlines), holes: path(union(holes)), layers: { ...output, ...Object.fromEntries(Object.entries(blindDrills).map(([side, rings]) => [`${side}-blind-drill`, unionShapePaths(rings.map(ring => [ring]))])) },
       browserImport: { warnings: [...warnings] } }
     if (new TextEncoder().encode(JSON.stringify(result)).length > 15_000_000) throw new Error('Extracted KiCad geometry exceeds the 15 MB limit.')
     return result
@@ -47,6 +48,7 @@ export const createBoardGeometry = () => {
       }
     },
     addEdges: (rings: Ring[]) => { edges.push(...budget(rings)) },
+    addBlindDrills: (side: string, rings: Ring[]) => { (blindDrills[side] ??= []).push(...budget(rings)) },
     addHoles: (rings: Ring[]) => { holes.push(...budget(rings)) },
     warn: (message: string) => { warnings.add(message) },
     finish,

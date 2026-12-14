@@ -129,6 +129,16 @@ test('reads saved zone fills, never substitutes the unfilled boundary, and repor
   ])
 })
 
+test('retains a blind via drill only on the exposed outer side for clearance checks', () => {
+  const board = extractKicadBoard(simple(`
+    (via blind (at 8 5) (size 1) (drill 0.4) (layers "F.Cu" "In1.Cu"))
+    (via blind (at 12 5) (size 1) (drill 0.4) (layers "In1.Cu" "In2.Cu"))
+  `), 'blind-vias.kicad_pcb')
+  assert.equal(board.holes, '')
+  assert.equal(board.layers['front-blind-drill']?.length, 1)
+  assert.equal(board.layers['back-blind-drill'], undefined)
+})
+
 test('rejects malformed, oversized, unsupported and incomplete boards rather than displaying partial geometry', () => {
   for (const value of ['(kicad_pcb', '(kicad_pcb))', '(kicad_pcb)(other)', '(kicad_pcb "unterminated)', '(kicad_sch)']) assert.throws(() => parseSExpr(value), /Invalid/)
   assert.deepEqual(parseSExpr('(kicad_pcb (property "a" "a \\"quoted\\" (value)"))')[1], ['property', 'a', 'a "quoted" (value)'])

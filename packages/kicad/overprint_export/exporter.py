@@ -84,16 +84,22 @@ def export_board(board, destination):
             drill = pcb.SHAPE_POLY_SET()
             if pad.TransformHoleToPolygon(drill, 0, pcb.FromMM(0.005)):
                 geometry['holes'].append(dict(id=pid, kind='pad', polygons=polygons(drill)))
-    # Vias can be buried: only through drills open on both outside faces.
+    # Through vias open on both faces, while blind vias only clear their outer face.
     for track in board.GetTracks():
-        if isinstance(track, pcb.PCB_VIA) and track.TopLayer() == pcb.F_Cu and track.BottomLayer() == pcb.B_Cu:
-            import math
-            cx, cy = point(track.GetPosition())
-            radius = mm(track.GetDrillValue()) / 2
-            ring = [[round(cx + radius*math.cos(i*math.tau/64), 6),
-                     round(cy + radius*math.sin(i*math.tau/64), 6)] for i in range(64)]
-            geometry['holes'].append(dict(id=track.m_Uuid.AsString(), kind='via',
-                polygons=[dict(outer=ring, holes=[])]))
+        if not isinstance(track, pcb.PCB_VIA):
+            continue
+        front, back = track.TopLayer() == pcb.F_Cu, track.BottomLayer() == pcb.B_Cu
+        if not (front or back):
+            continue
+        import math
+        cx, cy = point(track.GetPosition())
+        radius = mm(track.GetDrillValue()) / 2
+        ring = [[round(cx + radius*math.cos(i*math.tau/64), 6),
+                 round(cy + radius*math.sin(i*math.tau/64), 6)] for i in range(64)]
+        hole = dict(id=track.m_Uuid.AsString(), kind='via', polygons=[dict(outer=ring, holes=[])])
+        if not (front and back):
+            hole['side'] = 'front' if front else 'back'
+        geometry['holes'].append(hole)
     files = {'geometry.json': json.dumps(geometry, separators=(',', ':'))}
     for side, layers in [('front', [pcb.F_SilkS, pcb.F_Mask, pcb.F_Cu, pcb.F_Fab]),
                          ('back', [pcb.B_SilkS, pcb.B_Mask, pcb.B_Cu, pcb.B_Fab])]:

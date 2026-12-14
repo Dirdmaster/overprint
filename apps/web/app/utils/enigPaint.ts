@@ -125,7 +125,7 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
     throw new Error('ENIG requires copper and solder-mask geometry from a current board import.')
   }
   const outline = polygonRings(board.outline)
-  const holes = board.holes ? polygonRings(board.holes) : []
+  const drills = [board.holes, ...(board.layers[`${side}-blind-drill`] ?? [])].filter(Boolean).map(polygonRings)
   const copper = (board.layers[`${side}-copper`] ?? []).map(polygonRings)
   const mask = (board.layers[`${side}-mask`] ?? []).map(polygonRings)
   const placed: Point[][] = []
@@ -133,6 +133,9 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
   for (const item of gold) {
     const copperOnly = item.gold?.copperOnly
     const zoneId = item.gold?.zoneId
+    if (copperOnly && board.fabrication?.copperLayers === 4 && !board.copperZones) {
+      throw new Error('Reimport this four-layer PCB with the current KiCad plugin to check blind-via drill clearances.')
+    }
     const material = copperOnly ? 'Exposed copper' : 'ENIG'
     const rings = goldItemRings(item)
     const polygons = goldContours(rings)
@@ -142,7 +145,7 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
     const contours = [polygons[0].outer, ...polygons[0].holes]
     const clearance = expand(contours, CLEARANCE_MM)
     if (area(clip(clearance, outline, ClipperLib.ClipType.ctDifference)) > 1 ||
-        (holes.length && area(clip(clearance, holes, ClipperLib.ClipType.ctIntersection)) > 1) ||
+        drills.some(rings => area(clip(clearance, rings, ClipperLib.ClipType.ctIntersection)) > 1) ||
         mask.some((rings) => rings.length && area(clip(clearance, rings, ClipperLib.ClipType.ctIntersection)) > 1) ||
         area(clip(clearance, placed, ClipperLib.ClipType.ctIntersection)) > 1) {
       throw new Error(`${material} layer “${item.name}” is within ${CLEARANCE_MM} mm of a board edge, hole, mask opening, or another exposed region.`)
@@ -185,14 +188,17 @@ export const zoneOpenings = (board: BoardPackage, artwork: Artwork[], zone: Copp
     .flatMap(path => expand(normalized(path), -COPPER_MARGIN_MM - allowance))
   let region = clip(clip(zoneInterior, nativeCopper, ClipperLib.ClipType.ctIntersection), outline, ClipperLib.ClipType.ctIntersection)
   const blocked = [
-    ...(board.holes ? [normalized(board.holes)] : []),
+    ...[board.holes, ...(board.layers[`${side}-blind-drill`] ?? [])].filter(Boolean).map(normalized),
     ...(board.layers[`${side}-mask`] ?? []).filter(Boolean).map(normalized),
     ...visibleOpenings(artwork, side).flatMap(item =>
       goldContours(goldItemRings(item)).map(({ outer, holes }) => [outer, ...holes]))
   ]
-  for (const obstacle of blocked) {
-    if (!region.length) break
-    region = clip(region, expand(obstacle, CLEARANCE_MM + allowance), ClipperLib.ClipType.ctDifference)
+  if (region.length && blocked.length) {
+    const clipper = new ClipperLib.Clipper()
+    clipper.AddPaths(blocked.flatMap(obstacle => expand(obstacle, CLEARANCE_MM + allowance)), ClipperLib.PolyType.ptSubject, true)
+    const keepouts: Point[][] = []
+    clipper.Execute(ClipperLib.ClipType.ctUnion, keepouts, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+    region = clip(region, keepouts, ClipperLib.ClipType.ctDifference)
   }
   return goldContours(region).map(({ outer, holes }) => {
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
