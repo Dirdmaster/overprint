@@ -18,7 +18,7 @@ import { artworkRows, isArtworkLocked } from '../../utils/artwork'
 import { createArtworkPaint, type ArtworkPaintHit } from '../../utils/artworkPaint'
 import { createPaintRegions, paintRegionSource, type PaintRegion } from '../../utils/paintRegions'
 import { nativeSilkSettings } from '../../utils/nativeSilk'
-import { validateGoldRegions } from '../../utils/enigPaint'
+import { COPPER_PREVIEW_COLOR, validateGoldRegions } from '../../utils/enigPaint'
 const props = defineProps<{
   board: BoardPackage
   side: string
@@ -44,6 +44,13 @@ const {
 const { selected } = useCanvasToolState()
 const surfaces = usePaintSurfaces()
 const surfaceKey = Symbol('paint-face')
+const paintColor = computed(() =>
+  material.value === 'copper'
+    ? COPPER_PREVIEW_COLOR
+    : material.value === 'enig'
+      ? '#cfac61'
+      : color.value
+)
 const { setColor } = useNativeSilk()
 const surface = useTemplateRef('surface')
 const maskId = useId()
@@ -123,7 +130,7 @@ const hit = (x: number, y: number, inverse: DOMMatrix) => {
       )
     : undefined
   if (ink) {
-    if (material.value === 'enig') return createPaintRegions([ink.path])(point)
+    if (material.value !== 'ink') return createPaintRegions([ink.path])(point)
     return { path: ink.path, bounds: props.board.bounds, inkPath: ink.path }
   }
   const cutout = artworkPaint?.hit(x, y)
@@ -152,7 +159,7 @@ const fill = (region: Target, stroke: PaintStroke) => {
       )
       return
     }
-    if (item?.appearance || ((item?.vector || item?.text) && material.value === 'enig')) {
+    if (item?.appearance || ((item?.vector || item?.text) && material.value !== 'ink')) {
       emit(
         'error',
         'Convert this editable artwork to SVG in its inspector before using Live Paint.'
@@ -160,23 +167,28 @@ const fill = (region: Target, stroke: PaintStroke) => {
       return
     }
   }
-  if (material.value === 'enig') {
+  if (material.value !== 'ink') {
+    const copperOnly = material.value === 'copper'
+    const name = copperOnly ? 'Exposed copper' : 'ENIG gold'
     if (
       'artworkId' in region &&
       items.value.find((item) => item.id === region.artworkId)?.drawing
     ) {
-      emit('error', 'Convert this editable artwork to SVG before painting it with ENIG.')
+      emit('error', 'Convert this editable artwork to SVG before exposing metal.')
       return
     }
     let target: PaintRegion
     try {
       target = 'artworkId' in region ? artworkPaint!.goldRegion(region, surface.value!) : region
     } catch (error) {
-      emit('error', error instanceof Error ? error.message : 'This shape cannot become ENIG.')
+      emit(
+        'error',
+        error instanceof Error ? error.message : 'This shape cannot be used as a copper opening.'
+      )
       return
     }
     const { x, y, width, height } = target.bounds
-    const source = paintRegionSource(target, '#cfac61', props.side)
+    const source = paintRegionSource(target, paintColor.value, props.side)
     const existing = items.value.find(
       (item) => item.gold?.path === target.path && item.side === props.side
     )
@@ -187,7 +199,7 @@ const fill = (region: Target, stroke: PaintStroke) => {
     }
     const item = {
       id: crypto.randomUUID(),
-      name: 'ENIG gold',
+      name,
       source,
       side: props.side,
       visible: true,
@@ -197,14 +209,18 @@ const fill = (region: Target, stroke: PaintStroke) => {
       height,
       rotation: 0,
       parentId: destination(props.side),
-      gold: { path: target.path, bounds: target.bounds }
+      gold: {
+        path: target.path,
+        bounds: target.bounds,
+        ...(copperOnly ? { copperOnly: true as const } : {})
+      }
     }
     try {
       validateGoldRegions(props.board, [...items.value, item], props.side)
     } catch (error) {
       emit(
         'error',
-        error instanceof Error ? error.message : 'This gold region cannot be placed safely.'
+        error instanceof Error ? error.message : 'This opening cannot be placed safely.'
       )
       return
     }
@@ -396,7 +412,7 @@ const refreshHover = () => {
     !hovered.value.blocked &&
     artworkHighlight.value
   )
-    artworkPaint?.highlight(hovered.value, artworkHighlight.value, color.value)
+    artworkPaint?.highlight(hovered.value, artworkHighlight.value, paintColor.value)
   previewColor.value = undefined
   pointer.value = {
     ...cursor,
@@ -646,7 +662,7 @@ onBeforeUnmount(() => {
     >
       <path
         :d="hovered.path"
-        :fill="color"
+        :fill="paintColor"
         fill-opacity="0.2"
         fill-rule="evenodd"
         stroke="#161b18"

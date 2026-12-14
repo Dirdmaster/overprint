@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Check, Pipette, ChevronDown, ChevronUp, PaintBucket } from '@lucide/vue'
+import { COPPER_PREVIEW_COLOR } from '../../utils/enigPaint'
 import { useLivePaint } from '../../composables/artwork/useLivePaint'
 import { useCanvasToolState } from '../../composables/canvas/useCanvasToolState'
 const { selected } = useCanvasToolState()
@@ -27,7 +28,7 @@ const defaultSwatches = computed(() =>
   )
 )
 const expanded = ref(false)
-const chooseMaterial = (value: 'ink' | 'enig') => {
+const chooseMaterial = (value: typeof material.value) => {
   material.value = value
   picking.value = false
   feedback.value = ''
@@ -95,7 +96,7 @@ const pick = () => {
       </div>
     </header>
     <div
-      class="grid grid-cols-2 gap-1 rounded-lg bg-soft p-1"
+      class="grid grid-cols-3 gap-1 rounded-lg bg-soft p-1"
       role="group"
       aria-label="Paint finish"
     >
@@ -121,6 +122,19 @@ const pick = () => {
       >
         <span class="size-3 rounded-full border border-black/15 bg-[#cfac61]" />
         ENIG gold
+      </button>
+      <button
+        class="flex h-8 items-center justify-center gap-1 rounded-md"
+        :class="material === 'copper' ? 'bg-surface text-ink shadow-sm' : 'text-muted'"
+        aria-label="Expose Existing Copper"
+        :aria-pressed="material === 'copper'"
+        @click="chooseMaterial('copper')"
+      >
+        <span
+          class="size-3 rounded-full border border-black/15"
+          :style="{ backgroundColor: COPPER_PREVIEW_COLOR }"
+        />
+        Copper
       </button>
     </div>
     <template v-if="material === 'ink'">
@@ -213,8 +227,11 @@ const pick = () => {
       v-else-if="!compact || expanded"
       class="leading-relaxed text-muted"
     >
-      Creates copper and solder-mask openings for an ENIG finish. Clearances are checked before
-      placing gold.
+      {{
+        material === 'copper'
+          ? 'Open solder mask over an enclosed shape backed by copper.'
+          : 'Create an opening for an ENIG finish. Clearances are checked before placing gold.'
+      }}
     </p>
   </section>
 </template>

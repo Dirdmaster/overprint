@@ -322,3 +322,25 @@ test('front and mirrored back fills reach manufacturing ink with islands and pad
   expect(ink.front).toEqual([[255, 212, 38, 255], [255, 255, 255, 255], [0, 0, 0, 0], [0, 0, 0, 0]])
   expect(ink.back).toEqual([[255, 212, 38, 255], [32, 39, 35, 255]])
 })
+
+test('Expose Existing Copper saves a mask-only artwork window and preserves the native copper', async ({ page }) => {
+  const data = structuredClone(manufacturing)
+  data.board.layers['front-copper'] = [square(6, 6, 8)]
+  const nativeCopper = gerber.replace('M02*', 'D10*\nX0006000000Y-0006000000D03*\nM02*')
+  data.board.fabrication.files['fabrication/F_Cu.gbr'] = nativeCopper
+  await open(page, data)
+  await page.getByRole('button', { name: 'Live paint (K)', exact: true }).click()
+  await page.getByRole('button', { name: 'Expose Existing Copper', exact: true }).click()
+  await paint(page, 9, 9)
+  expect((await save(page)).artwork[0].gold).toMatchObject({ copperOnly: true, path: square(8, 8, 2) })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  expect((await save(page)).artwork).toHaveLength(0)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await page.getByRole('button', { name: 'Send to JLCPCB', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP', exact: true }).click()
+  const files = unzipSync(readFileSync((await (await download).path())!))
+  expect(strFromU8(files['F_Cu.gbr']!)).toContain(nativeCopper)
+  expect(strFromU8(files['F_Mask.gbr']!)).toMatch(/G36\*[\s\S]*X0008000000Y-0008000000D0[12]\*[\s\S]*G37\*/)
+  expect(strFromU8(files['B_Mask.gbr']!)).not.toContain('G36*')
+})

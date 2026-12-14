@@ -179,11 +179,12 @@ export const makeManufacturingZip = async (project: Composition, panelInk?: Pane
   // The color PNG already contains the visible native ink. Conventional
   // silkscreen can print over the composition as a separate black layer.
   for (const [side, name] of [['front', 'F_Silkscreen'], ['back', 'B_Silkscreen']]) {
-    const gold = artworkRows(project.artwork, side!, true).some(({ item, visible }) => visible && item.gold)
+    const openings = artworkRows(project.artwork, side!, true).filter(({ item, visible }) => visible && item.gold)
+    const openingName = openings.some(({ item }) => item.gold?.copperOnly) ? 'copper' : 'ENIG'
     const nativePaths = project.board.layers[`${side}-silkscreen`] ?? []
-    if (!project.silk || gold || nativePaths.some(path => path.trim()) || hasNativeSilkEdits(nativePaths, project.artwork, side!)) {
+    if (!project.silk || openings.length || nativePaths.some(path => path.trim()) || hasNativeSilkEdits(nativePaths, project.artwork, side!)) {
       const reason = project.silk
-        ? `KiCad silkscreen replaced by Overprint color ink${gold ? ' and ENIG openings' : ''}`
+        ? `KiCad silkscreen replaced by Overprint color ink${openings.length ? ` and ${openingName} openings` : ''}`
         : 'KiCad silkscreen hidden in Overprint'
       files[`${name}.gbr`] = strToU8(`G04 ${reason}*\n%FSLAX46Y46*%\n%MOMM*%\nM02*\n`)
     }

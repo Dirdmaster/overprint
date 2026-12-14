@@ -70,3 +70,15 @@ test('ENIG exposes a continuous native copper fill without adding copper', () =>
   const partialBoard = { ...board, layers: { 'front-copper': [square(1, 1, 10)], 'front-mask': [] } }
   assert.throws(() => validateGoldRegions(partialBoard, [gold(square(8, 8, 2), 10, 8)], 'front'), /Paint wholly over one continuous copper region/)
 })
+
+test('an existing copper window opens only the mask and requires copper after a move or sync', () => {
+  const window = { ...gold(), gold: { ...gold().gold!, copperOnly: true as const } }
+  const fill = square(7, 7, 4)
+  const filledBoard = { ...board, layers: { 'front-copper': [fill], 'front-mask': [] } }
+  const regions = validateGoldRegions(filledBoard, [window], 'front')
+  assert.deepEqual(regions.copper, [])
+  assert.equal(regions.mask.length, 1)
+  assert.throws(() => validateGoldRegions(filledBoard, [{ ...window, x: 10 }], 'front'), /must sit over existing copper/)
+  assert.throws(() => validateGoldRegions({ ...filledBoard, layers: { ...filledBoard.layers, 'front-copper': [] } }, [window], 'front'), /must sit over existing copper/)
+  assert.throws(() => validateGoldRegions(filledBoard, [{ ...window, x: 7.05 }], 'front'), /at least 0.1 mm/)
+})

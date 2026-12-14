@@ -9,6 +9,8 @@ export type GoldExportRegions = { copper: Point[][]; mask: Point[][] }
 type Point = { X: number; Y: number }
 const SCALE = 100000
 const CLEARANCE_MM = 0.25
+const COPPER_MARGIN_MM = 0.1
+export const COPPER_PREVIEW_COLOR = '#bd7353'
 const toPoint = (x: number, y: number): Point => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) })
 
 // Board-package geometry and Live Paint regions are closed M/L/Z polygons.
@@ -126,10 +128,12 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
   const placed: Point[][] = []
   const result: GoldExportRegions = { copper: [], mask: [] }
   for (const item of gold) {
+    const copperOnly = item.gold?.copperOnly
+    const material = copperOnly ? 'Exposed copper' : 'ENIG'
     const rings = goldItemRings(item)
     const polygons = goldContours(rings)
     if (polygons.length !== 1 || !polygons[0]?.outer.length) {
-      throw new Error(`ENIG layer “${item.name}” needs one enclosed region.`)
+      throw new Error(`${material} layer “${item.name}” needs one enclosed region.`)
     }
     const contours = [polygons[0].outer, ...polygons[0].holes]
     const clearance = expand(contours, CLEARANCE_MM)
@@ -137,19 +141,22 @@ export const validateGoldRegions = (board: BoardPackage, artwork: Artwork[], sid
         (holes.length && area(clip(clearance, holes, ClipperLib.ClipType.ctIntersection)) > 1) ||
         mask.some((rings) => rings.length && area(clip(clearance, rings, ClipperLib.ClipType.ctIntersection)) > 1) ||
         area(clip(clearance, placed, ClipperLib.ClipType.ctIntersection)) > 1) {
-      throw new Error(`ENIG layer “${item.name}” is within ${CLEARANCE_MM} mm of a board edge, hole, mask opening, or another gold region.`)
+      throw new Error(`${material} layer “${item.name}” is within ${CLEARANCE_MM} mm of a board edge, hole, mask opening, or another exposed region.`)
     }
     const nearbyCopper = copper.flatMap((rings, index) => rings.length && area(clip(clearance, rings, ClipperLib.ClipType.ctIntersection)) > 1 ? [index] : [])
     const overlappingCopper = nearbyCopper.filter(index => area(clip(contours, copper[index]!, ClipperLib.ClipType.ctIntersection)) > 1)
     const coveringCopper = overlappingCopper.find(index => area(clip(contours, copper[index]!, ClipperLib.ClipType.ctDifference)) <= 1)
     const exposeExisting = coveringCopper !== undefined && overlappingCopper.length === 1
+    if (copperOnly && (!exposeExisting || area(clip(expand(contours, COPPER_MARGIN_MM), copper[coveringCopper]!, ClipperLib.ClipType.ctDifference)) > 1)) {
+      throw new Error(`Exposed copper layer “${item.name}” must sit over existing copper with at least ${COPPER_MARGIN_MM} mm of copper around it.`)
+    }
     if (!exposeExisting && nearbyCopper.length) {
       throw new Error(`ENIG layer “${item.name}” is within ${CLEARANCE_MM} mm of existing copper. Paint wholly over one continuous copper region or in clear space.`)
     }
     placed.push(...contours)
     const solid = solidGoldRegions(polygons)
     result.mask.push(...solid)
-    if (!exposeExisting) result.copper.push(...solid)
+    if (!copperOnly && !exposeExisting) result.copper.push(...solid)
   }
   return result
 }

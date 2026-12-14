@@ -2,6 +2,7 @@
 import { Pipette, PaintBucket } from '@lucide/vue'
 import { useEditorState } from '../../composables/editor/editorState'
 import { useLivePaint } from '../../composables/artwork/useLivePaint'
+import { COPPER_PREVIEW_COLOR } from '../../utils/enigPaint'
 const { root } = useEditorState()
 const { pointer, color, previewColor, material, sampler } = useLivePaint()
 </script>
@@ -24,7 +25,12 @@ const { pointer, color, previewColor, material, sampler } = useLivePaint()
       <span
         class="size-3.5 rounded-full border border-black/20"
         :style="{
-          backgroundColor: material === 'enig' && !sampler ? '#cfac61' : previewColor || color
+          backgroundColor:
+            sampler || material === 'ink'
+              ? previewColor || color
+              : material === 'copper'
+                ? COPPER_PREVIEW_COLOR
+                : '#cfac61'
         }"
       />
     </div>
